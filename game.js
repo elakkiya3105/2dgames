@@ -41,6 +41,11 @@
   let gameTime = 120;
   let timerInterval = null;
   let timerRunning = false;
+  let gameSoundEnabled = true;
+  let gameAudioContext = null;
+  let gameSoundAvailable =
+    typeof window.AudioContext === "function" ||
+    typeof window.webkitAudioContext === "function";
   let boundaryArea = 0;
   let wheelActivationCount = 0;
   let conveyorDirection = 1;
@@ -76,6 +81,132 @@
     canvas.style.height = `${GAME_HEIGHT * scale}px`;
   }
 
+  function getGameAudioContext() {
+    if (gameAudioContext) {
+      return gameAudioContext;
+    }
+
+    const AudioContextConstructor =
+      window.AudioContext || window.webkitAudioContext;
+    if (typeof AudioContextConstructor !== "function") {
+      gameSoundAvailable = false;
+      gameSoundEnabled = false;
+      updateSoundButton();
+      console.error("Web Audio API is unavailable; game sounds are disabled.");
+      return null;
+    }
+
+    try {
+      gameAudioContext = new AudioContextConstructor();
+    } catch (error) {
+      gameSoundAvailable = false;
+      gameSoundEnabled = false;
+      updateSoundButton();
+      console.error("Unable to create the game audio context:", error);
+      return null;
+    }
+
+    return gameAudioContext;
+  }
+
+  function playGameSound(frequency, duration = 0.15, type = "sine") {
+    if (!gameSoundEnabled) {
+      return;
+    }
+
+    const audioContext = getGameAudioContext();
+    if (!audioContext) {
+      return;
+    }
+
+    const play = () => {
+      if (!gameSoundEnabled) {
+        return;
+      }
+
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = type;
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.15, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        audioContext.currentTime + duration
+      );
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start();
+      oscillator.stop(audioContext.currentTime + duration);
+    };
+
+    if (audioContext.state === "suspended") {
+      audioContext.resume().then(play).catch((error) => {
+        console.error("Unable to resume the game audio context:", error);
+      });
+      return;
+    }
+
+    play();
+  }
+
+  function playBoundarySound() {
+    playGameSound(450, 0.1, "sine");
+  }
+
+  function playLevelCompleteSound() {
+    playGameSound(650, 0.2);
+    window.setTimeout(() => playGameSound(850, 0.3), 200);
+  }
+
+  function playCollisionSound() {
+    playGameSound(150, 0.25, "square");
+  }
+
+  function playGameOverSound() {
+    playGameSound(200, 0.4, "triangle");
+  }
+
+  function playConveyorSound() {
+    playGameSound(350, 0.2, "sawtooth");
+  }
+
+  function toggleGameSound() {
+    if (!gameSoundAvailable) {
+      return;
+    }
+
+    gameSoundEnabled = !gameSoundEnabled;
+    updateSoundButton();
+    console.log(gameSoundEnabled ? "Sound Enabled" : "Sound Disabled");
+  }
+
+  function updateSoundButton() {
+    let button = document.getElementById("soundToggle");
+    if (!(button instanceof HTMLButtonElement)) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.id = "soundToggle";
+      button.style.position = "fixed";
+      button.style.left = "20px";
+      button.style.bottom = "20px";
+      button.style.zIndex = "10";
+      button.style.padding = "10px 20px";
+      button.style.backgroundColor = "#1b6b72";
+      button.style.color = "white";
+      button.style.border = "none";
+      button.style.borderRadius = "6px";
+      button.style.cursor = "pointer";
+      button.addEventListener("click", toggleGameSound);
+      document.body.appendChild(button);
+    }
+
+    button.disabled = !gameSoundAvailable;
+    button.setAttribute("aria-pressed", String(gameSoundEnabled));
+    button.textContent = gameSoundAvailable
+      ? `Sound: ${gameSoundEnabled ? "ON" : "OFF"}`
+      : "Sound: Unavailable";
+  }
+
   function activateBoundaryWheel() {
     wheelActivationCount += 1;
     console.log(`Wheel Activation: ${wheelActivationCount}`);
@@ -96,6 +227,7 @@
     });
 
     conveyorDirection *= -1;
+    playConveyorSound();
     console.log("Conveyor directions reversed!");
   }
 
@@ -348,6 +480,7 @@
     boundaryCompleted = false;
     boundaryMessage = "Cannon ballast blocks your boundary!";
     showCannonWarning();
+    playCollisionSound();
     applyCollisionPenalty();
   }
 
@@ -372,6 +505,7 @@
     gameOver = true;
     stopGameTimer();
     hideCannonWarning();
+    playGameOverSound();
 
     const levelRestartButton = document.getElementById("restartLevelButton");
     if (levelRestartButton instanceof HTMLButtonElement) {
@@ -479,6 +613,7 @@
 
     gameOver = true;
     hideCannonWarning();
+    playGameOverSound();
 
     const levelRestartButton = document.getElementById("restartLevelButton");
     if (levelRestartButton instanceof HTMLButtonElement) {
@@ -596,6 +731,7 @@
       return;
     }
 
+    playBoundarySound();
     isDrawingBoundary = true;
     boundaryPoints = [{ x: mouseX, y: mouseY }];
     boundaryValid = false;
@@ -723,6 +859,7 @@
     if (checkDifficultyProgress(calculatedArea)) {
       levelCompleted = true;
       stopGameTimer();
+      playLevelCompleteSound();
       console.log("LEVEL COMPLETED!");
       return true;
     }
@@ -1118,6 +1255,7 @@
     createGrid();
     resizeCanvas();
     createRestartButton();
+    updateSoundButton();
     window.addEventListener("resize", resizeCanvas);
     gameTime = getLevelTime();
     startGameTimer();

@@ -20,6 +20,11 @@
     9: { difficulty: "Expert", targetArea: 100 },
     10: { difficulty: "Expert", targetArea: 120 }
   };
+  const cannonBallasts = [
+    { x: 150, y: 150, radius: 18, active: true },
+    { x: 350, y: 200, radius: 18, active: true },
+    { x: 500, y: 350, radius: 18, active: true }
+  ];
   const canvas = document.getElementById("game-canvas");
   const context = canvas.getContext("2d");
   let gridCells = [];
@@ -48,6 +53,7 @@
   let activePointerId = null;
   let pointerStartPoint = null;
   let pointerHasMoved = false;
+  let pointerBlocked = false;
   let suppressNextClick = false;
 
   if (!context) {
@@ -125,6 +131,7 @@
     drawBoundary();
     drawClosingBoundary();
     drawCapturedTerritories(context);
+    drawCannonBallasts(context);
     drawTerritoryArea();
     drawBoundaryMessage();
     drawPlayerProgress(context);
@@ -233,6 +240,97 @@
     ctx.moveTo(x, y + 32);
     ctx.lineTo(x + 35, y + 32);
     ctx.stroke();
+  }
+
+  function drawCannonBallasts(ctx) {
+    if (!ctx) {
+      return;
+    }
+
+    cannonBallasts.forEach((cannon) => {
+      if (!cannon.active) {
+        return;
+      }
+
+      ctx.save();
+      ctx.fillStyle = "#555555";
+      ctx.beginPath();
+      ctx.arc(cannon.x, cannon.y, cannon.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#222222";
+      ctx.beginPath();
+      ctx.arc(cannon.x, cannon.y, cannon.radius / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+
+  function checkCannonCollision(playerX, playerY) {
+    return cannonBallasts.some((cannon) => {
+      if (!cannon.active) {
+        return false;
+      }
+
+      return Math.hypot(playerX - cannon.x, playerY - cannon.y) < cannon.radius + 10;
+    });
+  }
+
+  function checkCannonCollisionOnSegment(start, end) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy;
+
+    return cannonBallasts.some((cannon) => {
+      if (!cannon.active) {
+        return false;
+      }
+
+      const projection = lengthSquared === 0
+        ? 0
+        : Math.max(
+          0,
+          Math.min(1, ((cannon.x - start.x) * dx + (cannon.y - start.y) * dy) / lengthSquared)
+        );
+      const closestX = start.x + projection * dx;
+      const closestY = start.y + projection * dy;
+      return Math.hypot(cannon.x - closestX, cannon.y - closestY) < cannon.radius + 10;
+    });
+  }
+
+  function showCannonWarning() {
+    let warning = document.getElementById("cannonWarning");
+    if (!warning) {
+      warning = document.createElement("div");
+      warning.id = "cannonWarning";
+      warning.setAttribute("role", "alert");
+      warning.setAttribute("aria-live", "assertive");
+      warning.style.position = "fixed";
+      warning.style.top = "16px";
+      warning.style.left = "50%";
+      warning.style.transform = "translateX(-50%)";
+      warning.style.zIndex = "20";
+      warning.style.padding = "10px 16px";
+      warning.style.border = "1px solid #ff5555";
+      warning.style.borderRadius = "6px";
+      warning.style.backgroundColor = "rgba(70, 0, 0, 0.94)";
+      warning.style.color = "#ffffff";
+      warning.style.fontFamily = "system-ui, sans-serif";
+      warning.style.fontWeight = "bold";
+      warning.style.pointerEvents = "none";
+      document.body.appendChild(warning);
+    }
+
+    warning.textContent = "Warning! Cannon ballast ahead!";
+    warning.style.display = "block";
+  }
+
+  function hideCannonWarning() {
+    const warning = document.getElementById("cannonWarning");
+    if (warning) {
+      warning.textContent = "";
+      warning.style.display = "none";
+    }
   }
 
   function drawConveyorBelt(ctx, width, height) {
@@ -485,6 +583,7 @@
     activePointerId = null;
     pointerStartPoint = null;
     pointerHasMoved = false;
+    pointerBlocked = false;
     suppressNextClick = false;
     wheelActivationCount = 0;
     conveyorDirection = 1;
@@ -493,6 +592,7 @@
       conveyor.offset = 0;
     });
     levelCompleted = false;
+    hideCannonWarning();
   }
 
   function resetCurrentLevel() {
@@ -824,9 +924,20 @@
       const point = getCanvasPoint(event);
       pointerStartPoint = point;
       pointerHasMoved = false;
+      pointerBlocked = false;
       activePointerId = event.pointerId;
-      startBoundaryDrawing(point.x, point.y);
       canvas.setPointerCapture(event.pointerId);
+      if (!levelCompleted && checkCannonCollision(point.x, point.y)) {
+        pointerBlocked = true;
+        boundaryMessage = "Cannon ballast blocks your boundary!";
+        showCannonWarning();
+        return;
+      }
+
+      hideCannonWarning();
+      if (!levelCompleted) {
+        startBoundaryDrawing(point.x, point.y);
+      }
     });
     canvas.addEventListener("pointermove", (event) => {
       if (event.pointerId !== activePointerId || !pointerStartPoint) {
@@ -837,6 +948,30 @@
       if (Math.hypot(point.x - pointerStartPoint.x, point.y - pointerStartPoint.y) >= 10) {
         pointerHasMoved = true;
       }
+
+      if (!levelCompleted && isDrawingBoundary && !pointerBlocked) {
+        const lastPoint = boundaryPoints[boundaryPoints.length - 1];
+        if (
+          checkCannonCollision(point.x, point.y) ||
+          checkCannonCollisionOnSegment(lastPoint, point)
+        ) {
+          pointerBlocked = true;
+          isDrawingBoundary = false;
+          boundaryPoints = [];
+          boundaryArea = 0;
+          boundaryValid = false;
+          boundaryMessage = "Cannon ballast blocks your boundary!";
+          showCannonWarning();
+        }
+      } else if (pointerBlocked && !checkCannonCollision(point.x, point.y)) {
+        hideCannonWarning();
+      }
+
+      if (pointerBlocked) {
+        return;
+      }
+
+      hideCannonWarning();
       continueBoundaryDrawing(point.x, point.y);
     });
     canvas.addEventListener("pointerup", (event) => {
@@ -844,20 +979,26 @@
         return;
       }
 
-      finishBoundaryValidation();
-      suppressNextClick = pointerHasMoved;
+      if (!pointerBlocked) {
+        finishBoundaryValidation();
+      }
+      suppressNextClick = pointerBlocked || pointerHasMoved;
       activePointerId = null;
       pointerStartPoint = null;
+      pointerBlocked = false;
     });
     canvas.addEventListener("pointercancel", (event) => {
       if (event.pointerId !== activePointerId) {
         return;
       }
 
-      finishBoundaryValidation();
-      suppressNextClick = pointerHasMoved;
+      if (!pointerBlocked) {
+        finishBoundaryValidation();
+      }
+      suppressNextClick = pointerBlocked || pointerHasMoved;
       activePointerId = null;
       pointerStartPoint = null;
+      pointerBlocked = false;
     });
     canvas.addEventListener("click", (event) => {
       if (suppressNextClick) {

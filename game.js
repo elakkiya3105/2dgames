@@ -383,38 +383,6 @@
       return false;
     }
 
-    function moveToNextLevel() {
-      if (!levelCompleted) {
-        console.log("Complete the current level first!");
-        return false;
-      }
-
-      if (currentLevel < totalLevels) {
-        currentLevel += 1;
-        capturedTerritories = [];
-        selectedCells = [];
-        territoryArea = 0;
-        boundaryPoints = [];
-        boundaryArea = 0;
-        boundaryValid = false;
-        boundaryCompleted = false;
-        isDrawingBoundary = false;
-        boundaryMessage = "Draw a boundary to begin";
-        activePointerId = null;
-        pointerStartPoint = null;
-        pointerHasMoved = false;
-        levelCompleted = false;
-        allLevelsCompleted = false;
-
-        console.log(`Welcome to Level ${currentLevel}`);
-        return true;
-      }
-
-      allLevelsCompleted = true;
-      console.log("Congratulations! All levels completed!");
-      return false;
-    }
-
     const percentage = calculateTerritoryPercentage(
       getTotalCapturedArea(),
       totalGridArea
@@ -428,6 +396,38 @@
 
     levelCompleted = false;
     console.log("Target not reached yet!");
+    return false;
+  }
+
+  function moveToNextLevel() {
+    if (!levelCompleted) {
+      console.log("Complete the current level first!");
+      return false;
+    }
+
+    if (currentLevel < totalLevels) {
+      currentLevel += 1;
+      capturedTerritories = [];
+      selectedCells = [];
+      territoryArea = 0;
+      boundaryPoints = [];
+      boundaryArea = 0;
+      boundaryValid = false;
+      boundaryCompleted = false;
+      isDrawingBoundary = false;
+      boundaryMessage = "Draw a boundary to begin";
+      activePointerId = null;
+      pointerStartPoint = null;
+      pointerHasMoved = false;
+      levelCompleted = false;
+      allLevelsCompleted = false;
+
+      console.log(`Welcome to Level ${currentLevel}`);
+      return true;
+    }
+
+    allLevelsCompleted = true;
+    console.log("Congratulations! All levels completed!");
     return false;
   }
 

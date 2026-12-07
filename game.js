@@ -6,8 +6,10 @@
   const GRID_SIZE = 40;
   const GRID_COLS = 15;
   const GRID_ROWS = 10;
+  const TOTAL_GRID_AREA = GRID_COLS * GRID_ROWS * GRID_SIZE * GRID_SIZE;
   const GRID_X = (GAME_WIDTH - GRID_COLS * GRID_SIZE) / 2;
   const GRID_Y = (GAME_HEIGHT - GRID_ROWS * GRID_SIZE) / 2;
+  const TARGET_TERRITORY_PERCENTAGE = 50;
   const canvas = document.getElementById("game-canvas");
   const context = canvas.getContext("2d");
   let gridCells = [];
@@ -16,6 +18,7 @@
   let capturedTerritories = [];
   let playerScore = 0;
   let capturedCount = 0;
+  let levelCompleted = false;
   let boundaryArea = 0;
   let conveyorActivationCount = 0;
   let conveyorDirection = 1;
@@ -89,6 +92,7 @@
     displayCapturedCount(context);
     drawTerritoryInfo(context, GAME_WIDTH);
     drawConveyorStatus(context);
+    drawLevelCompletion(context);
   }
 
   function drawLightShafts(time) {
@@ -331,6 +335,7 @@
 
     capturedTerritories.push(territory);
     updatePlayerScore(area);
+    checkLevelCompletion(TOTAL_GRID_AREA);
 
     console.log("Territory captured!");
     console.log("Captured Area:", area);
@@ -359,6 +364,35 @@
       (total, territory) => total + territory.area,
       0
     );
+  }
+
+  function calculateTerritoryPercentage(capturedArea, totalGridArea) {
+    if (totalGridArea <= 0 || !Number.isFinite(capturedArea)) {
+      return 0;
+    }
+
+    return (capturedArea / totalGridArea) * 100;
+  }
+
+  function checkLevelCompletion(totalGridArea) {
+    if (totalGridArea <= 0) {
+      return false;
+    }
+
+    const percentage = calculateTerritoryPercentage(
+      getTotalCapturedArea(),
+      totalGridArea
+    );
+
+    if (percentage >= TARGET_TERRITORY_PERCENTAGE) {
+      levelCompleted = true;
+      console.log("LEVEL COMPLETED!");
+      return true;
+    }
+
+    levelCompleted = false;
+    console.log("Target not reached yet!");
+    return false;
   }
 
   function validateBoundary() {
@@ -557,6 +591,23 @@
       `Conveyor: ${conveyorDirection === 1 ? "Forward" : "Reverse"}`,
       ctx.canvas.width - 20,
       92
+    );
+    ctx.restore();
+  }
+
+  function drawLevelCompletion(ctx) {
+    if (!ctx || !levelCompleted) {
+      return;
+    }
+
+    ctx.save();
+    ctx.fillStyle = "#00ff99";
+    ctx.font = "bold 28px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "LEVEL COMPLETED!",
+      ctx.canvas.width / 2,
+      ctx.canvas.height / 2
     );
     ctx.restore();
   }

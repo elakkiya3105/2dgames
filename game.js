@@ -53,6 +53,7 @@
 
     drawLightShafts(time);
     drawSeafloor();
+    drawGalleonDeck(context, canvas);
     drawGrid();
     drawBoundary();
     drawClosingBoundary();
@@ -87,6 +88,76 @@
     floor.addColorStop(1, "rgba(2, 12, 19, 0.9)");
     context.fillStyle = floor;
     context.fillRect(0, 570, GAME_WIDTH, 150);
+  }
+
+  function drawGalleonDeck(ctx, gameCanvas) {
+    const width = gameCanvas.width;
+    const height = gameCanvas.height;
+    const deckX = width * 0.08;
+    const deckY = height * 0.48;
+    const deckWidth = width * 0.84;
+    const deckHeight = height * 0.43;
+
+    ctx.fillStyle = "#70452c";
+    ctx.fillRect(deckX, deckY, deckWidth, deckHeight);
+
+    ctx.strokeStyle = "#39251a";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(deckX, deckY, deckWidth, deckHeight);
+
+    ctx.strokeStyle = "#422b1e";
+    ctx.lineWidth = 2;
+    for (let y = deckY + 30; y < deckY + deckHeight; y += 35) {
+      ctx.beginPath();
+      ctx.moveTo(deckX, y);
+      ctx.lineTo(deckX + deckWidth, y);
+      ctx.stroke();
+    }
+
+    for (let x = deckX + 80; x < deckX + deckWidth; x += 100) {
+      ctx.beginPath();
+      ctx.moveTo(x, deckY);
+      ctx.lineTo(x, deckY + deckHeight);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = "#281b14";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(deckX + 10, deckY + 10, deckWidth - 20, deckHeight - 20);
+
+    ctx.fillStyle = "#49301f";
+    ctx.fillRect(width * 0.47, height * 0.12, 18, height * 0.36);
+
+    ctx.strokeStyle = "#b69a6c";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.48, height * 0.15);
+    ctx.lineTo(width * 0.22, height * 0.48);
+    ctx.moveTo(width * 0.48, height * 0.15);
+    ctx.lineTo(width * 0.78, height * 0.48);
+    ctx.stroke();
+
+    drawBarrel(ctx, deckX + 50, deckY + 70);
+    drawBarrel(ctx, deckX + deckWidth - 90, deckY + 100);
+
+    ctx.fillStyle = "rgba(0, 75, 105, 0.18)";
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  function drawBarrel(ctx, x, y) {
+    ctx.fillStyle = "#80502d";
+    ctx.fillRect(x, y, 35, 45);
+
+    ctx.strokeStyle = "#d0a36a";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, y, 35, 45);
+
+    ctx.beginPath();
+    ctx.moveTo(x, y + 12);
+    ctx.lineTo(x + 35, y + 12);
+    ctx.moveTo(x, y + 32);
+    ctx.lineTo(x + 35, y + 32);
+    ctx.stroke();
   }
 
   function createGrid() {

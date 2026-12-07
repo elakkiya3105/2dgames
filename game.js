@@ -13,6 +13,11 @@
   let gridCells = [];
   let selectedCells = [];
   let territoryArea = 0;
+  let boundaryPoints = [];
+  let isDrawingBoundary = false;
+  let boundaryCompleted = false;
+  let activePointerId = null;
+  let suppressNextClick = false;
 
   if (!context) {
     throw new Error("Unable to initialize the Canvas 2D rendering context.");
@@ -45,6 +50,7 @@
     drawLightShafts(time);
     drawSeafloor();
     drawGrid();
+    drawBoundary();
     drawTerritoryArea();
   }
 
@@ -119,6 +125,66 @@
     }
   }
 
+  function startBoundaryDrawing(mouseX, mouseY) {
+    if (boundaryCompleted) {
+      return;
+    }
+
+    isDrawingBoundary = true;
+    boundaryPoints = [{ x: mouseX, y: mouseY }];
+  }
+
+  function continueBoundaryDrawing(mouseX, mouseY) {
+    if (!isDrawingBoundary) {
+      return;
+    }
+
+    const lastPoint = boundaryPoints[boundaryPoints.length - 1];
+    if (Math.hypot(mouseX - lastPoint.x, mouseY - lastPoint.y) >= 10) {
+      boundaryPoints.push({ x: mouseX, y: mouseY });
+    }
+  }
+
+  function finishBoundaryDrawing() {
+    if (!isDrawingBoundary) {
+      return;
+    }
+
+    isDrawingBoundary = false;
+    if (boundaryPoints.length >= 3) {
+      boundaryCompleted = true;
+    }
+  }
+
+  function drawBoundary() {
+    if (boundaryPoints.length < 2) {
+      return;
+    }
+
+    context.save();
+    context.beginPath();
+    context.moveTo(boundaryPoints[0].x, boundaryPoints[0].y);
+    for (let index = 1; index < boundaryPoints.length; index += 1) {
+      context.lineTo(boundaryPoints[index].x, boundaryPoints[index].y);
+    }
+    if (boundaryCompleted) {
+      context.closePath();
+    }
+    context.strokeStyle = "#FFD700";
+    context.lineWidth = 4;
+    context.lineJoin = "round";
+    context.stroke();
+    context.restore();
+  }
+
+  function getCanvasPoint(event) {
+    const bounds = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - bounds.left) * (GAME_WIDTH / bounds.width),
+      y: (event.clientY - bounds.top) * (GAME_HEIGHT / bounds.height)
+    };
+  }
+
   function drawTerritoryArea() {
     context.save();
     context.fillStyle = "white";
@@ -128,7 +194,7 @@
     context.textAlign = "center";
     context.font = "15px system-ui, sans-serif";
     context.fillStyle = "rgba(215, 243, 245, 0.78)";
-    context.fillText("Click a square to claim territory", GAME_WIDTH / 2, GRID_Y - 22);
+    context.fillText("Click to claim a square; drag to draw a boundary", GAME_WIDTH / 2, GRID_Y - 22);
     context.restore();
   }
 
@@ -141,11 +207,51 @@
     createGrid();
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
+    canvas.addEventListener("pointerdown", (event) => {
+      if (!event.isPrimary || event.button !== 0 || boundaryCompleted) {
+        return;
+      }
+
+      suppressNextClick = false;
+      const point = getCanvasPoint(event);
+      startBoundaryDrawing(point.x, point.y);
+      activePointerId = event.pointerId;
+      canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (event.pointerId !== activePointerId) {
+        return;
+      }
+
+      const point = getCanvasPoint(event);
+      continueBoundaryDrawing(point.x, point.y);
+    });
+    canvas.addEventListener("pointerup", (event) => {
+      if (event.pointerId !== activePointerId) {
+        return;
+      }
+
+      finishBoundaryDrawing();
+      suppressNextClick = boundaryPoints.length > 1;
+      activePointerId = null;
+    });
+    canvas.addEventListener("pointercancel", (event) => {
+      if (event.pointerId !== activePointerId) {
+        return;
+      }
+
+      finishBoundaryDrawing();
+      suppressNextClick = boundaryPoints.length > 1;
+      activePointerId = null;
+    });
     canvas.addEventListener("click", (event) => {
-      const bounds = canvas.getBoundingClientRect();
-      const mouseX = (event.clientX - bounds.left) * (GAME_WIDTH / bounds.width);
-      const mouseY = (event.clientY - bounds.top) * (GAME_HEIGHT / bounds.height);
-      selectGridCell(mouseX, mouseY);
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
+
+      const point = getCanvasPoint(event);
+      selectGridCell(point.x, point.y);
     });
     window.requestAnimationFrame(render);
   }

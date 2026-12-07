@@ -13,6 +13,7 @@
   let gridCells = [];
   let selectedCells = [];
   let territoryArea = 0;
+  let boundaryArea = 0;
   let boundaryPoints = [];
   let isDrawingBoundary = false;
   let boundaryCompleted = false;
@@ -210,6 +211,7 @@
     isDrawingBoundary = true;
     boundaryPoints = [{ x: mouseX, y: mouseY }];
     boundaryValid = false;
+    boundaryArea = 0;
     boundaryMessage = "Drawing boundary...";
   }
 
@@ -231,6 +233,27 @@
     );
   }
 
+  function calculateTerritoryArea(points) {
+    if (!points || points.length < 3) {
+      return 0;
+    }
+
+    let area = 0;
+    for (let index = 0; index < points.length; index += 1) {
+      const nextIndex = (index + 1) % points.length;
+      area += points[index].x * points[nextIndex].y;
+      area -= points[nextIndex].x * points[index].y;
+    }
+
+    return Math.abs(area / 2);
+  }
+
+  function displayTerritoryArea(points) {
+    const area = calculateTerritoryArea(points);
+    console.log(`Territory Area: ${area} square units`);
+    return area;
+  }
+
   function validateBoundary() {
     if (boundaryPoints.length < 3) {
       boundaryValid = false;
@@ -244,6 +267,7 @@
       boundaryValid = true;
       boundaryCompleted = true;
       boundaryMessage = "Boundary successfully closed!";
+      boundaryArea = displayTerritoryArea(boundaryPoints);
       return true;
     }
 
@@ -310,6 +334,13 @@
     context.font = "18px system-ui, sans-serif";
     context.textAlign = "left";
     context.fillText(`Territory: ${territoryArea} cells`, 40, 48);
+    if (boundaryValid) {
+      context.fillText(
+        `Boundary area: ${boundaryArea.toFixed(2)} square pixels`,
+        40,
+        104
+      );
+    }
     context.textAlign = "center";
     context.font = "15px system-ui, sans-serif";
     context.fillStyle = "rgba(215, 243, 245, 0.78)";

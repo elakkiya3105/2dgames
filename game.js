@@ -3,8 +3,16 @@
 
   const GAME_WIDTH = 1280;
   const GAME_HEIGHT = 720;
+  const GRID_SIZE = 40;
+  const GRID_COLS = 15;
+  const GRID_ROWS = 10;
+  const GRID_X = (GAME_WIDTH - GRID_COLS * GRID_SIZE) / 2;
+  const GRID_Y = (GAME_HEIGHT - GRID_ROWS * GRID_SIZE) / 2;
   const canvas = document.getElementById("game-canvas");
   const context = canvas.getContext("2d");
+  let gridCells = [];
+  let selectedCells = [];
+  let territoryArea = 0;
 
   if (!context) {
     throw new Error("Unable to initialize the Canvas 2D rendering context.");
@@ -36,7 +44,8 @@
 
     drawLightShafts(time);
     drawSeafloor();
-    drawLoadingMessage();
+    drawGrid();
+    drawTerritoryArea();
   }
 
   function drawLightShafts(time) {
@@ -68,12 +77,58 @@
     context.fillRect(0, 570, GAME_WIDTH, 150);
   }
 
-  function drawLoadingMessage() {
+  function createGrid() {
+    gridCells = [];
+    for (let row = 0; row < GRID_ROWS; row += 1) {
+      for (let col = 0; col < GRID_COLS; col += 1) {
+        gridCells.push({
+          x: GRID_X + col * GRID_SIZE,
+          y: GRID_Y + row * GRID_SIZE,
+          row,
+          col,
+          selected: false
+        });
+      }
+    }
+  }
+
+  function drawGrid() {
+    context.lineWidth = 1;
+    gridCells.forEach((cell) => {
+      if (cell.selected) {
+        context.fillStyle = "rgba(0, 255, 150, 0.45)";
+        context.fillRect(cell.x, cell.y, GRID_SIZE, GRID_SIZE);
+      }
+      context.strokeStyle = "rgba(255, 255, 255, 0.25)";
+      context.strokeRect(cell.x, cell.y, GRID_SIZE, GRID_SIZE);
+    });
+  }
+
+  function selectGridCell(mouseX, mouseY) {
+    const col = Math.floor((mouseX - GRID_X) / GRID_SIZE);
+    const row = Math.floor((mouseY - GRID_Y) / GRID_SIZE);
+    if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) {
+      return;
+    }
+
+    const cell = gridCells[row * GRID_COLS + col];
+    if (!cell.selected) {
+      cell.selected = true;
+      selectedCells.push(cell);
+      territoryArea = selectedCells.length;
+    }
+  }
+
+  function drawTerritoryArea() {
     context.save();
-    context.font = "16px system-ui, sans-serif";
+    context.fillStyle = "white";
+    context.font = "18px system-ui, sans-serif";
+    context.textAlign = "left";
+    context.fillText(`Territory: ${territoryArea} cells`, 40, 48);
     context.textAlign = "center";
+    context.font = "15px system-ui, sans-serif";
     context.fillStyle = "rgba(215, 243, 245, 0.78)";
-    context.fillText("Galleon Planimeter – Loading...", GAME_WIDTH / 2, 46);
+    context.fillText("Click a square to claim territory", GAME_WIDTH / 2, GRID_Y - 22);
     context.restore();
   }
 
@@ -83,8 +138,15 @@
   }
 
   function initializeGame() {
+    createGrid();
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
+    canvas.addEventListener("click", (event) => {
+      const bounds = canvas.getBoundingClientRect();
+      const mouseX = (event.clientX - bounds.left) * (GAME_WIDTH / bounds.width);
+      const mouseY = (event.clientY - bounds.top) * (GAME_HEIGHT / bounds.height);
+      selectGridCell(mouseX, mouseY);
+    });
     window.requestAnimationFrame(render);
   }
 

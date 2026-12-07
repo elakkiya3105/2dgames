@@ -16,7 +16,11 @@
   let boundaryPoints = [];
   let isDrawingBoundary = false;
   let boundaryCompleted = false;
+  let boundaryValid = false;
+  let boundaryMessage = "Draw a boundary to begin";
   let activePointerId = null;
+  let pointerStartPoint = null;
+  let pointerHasMoved = false;
   let suppressNextClick = false;
 
   if (!context) {
@@ -51,7 +55,9 @@
     drawSeafloor();
     drawGrid();
     drawBoundary();
+    drawClosingBoundary();
     drawTerritoryArea();
+    drawBoundaryMessage();
   }
 
   function drawLightShafts(time) {
@@ -132,6 +138,8 @@
 
     isDrawingBoundary = true;
     boundaryPoints = [{ x: mouseX, y: mouseY }];
+    boundaryValid = false;
+    boundaryMessage = "Drawing boundary...";
   }
 
   function continueBoundaryDrawing(mouseX, mouseY) {
@@ -145,15 +153,41 @@
     }
   }
 
-  function finishBoundaryDrawing() {
+  function getBoundaryDistance(firstPoint, secondPoint) {
+    return Math.hypot(
+      firstPoint.x - secondPoint.x,
+      firstPoint.y - secondPoint.y
+    );
+  }
+
+  function validateBoundary() {
+    if (boundaryPoints.length < 3) {
+      boundaryValid = false;
+      boundaryMessage = "Boundary needs at least 3 points";
+      return false;
+    }
+
+    const firstPoint = boundaryPoints[0];
+    const lastPoint = boundaryPoints[boundaryPoints.length - 1];
+    if (getBoundaryDistance(firstPoint, lastPoint) <= GRID_SIZE) {
+      boundaryValid = true;
+      boundaryCompleted = true;
+      boundaryMessage = "Boundary successfully closed!";
+      return true;
+    }
+
+    boundaryValid = false;
+    boundaryMessage = "Move closer to the starting point";
+    return false;
+  }
+
+  function finishBoundaryValidation() {
     if (!isDrawingBoundary) {
       return;
     }
 
     isDrawingBoundary = false;
-    if (boundaryPoints.length >= 3) {
-      boundaryCompleted = true;
-    }
+    validateBoundary();
   }
 
   function drawBoundary() {
@@ -167,12 +201,26 @@
     for (let index = 1; index < boundaryPoints.length; index += 1) {
       context.lineTo(boundaryPoints[index].x, boundaryPoints[index].y);
     }
-    if (boundaryCompleted) {
-      context.closePath();
-    }
     context.strokeStyle = "#FFD700";
     context.lineWidth = 4;
     context.lineJoin = "round";
+    context.stroke();
+    context.restore();
+  }
+
+  function drawClosingBoundary() {
+    if (!boundaryValid || boundaryPoints.length < 3) {
+      return;
+    }
+
+    const firstPoint = boundaryPoints[0];
+    const lastPoint = boundaryPoints[boundaryPoints.length - 1];
+    context.save();
+    context.beginPath();
+    context.moveTo(lastPoint.x, lastPoint.y);
+    context.lineTo(firstPoint.x, firstPoint.y);
+    context.strokeStyle = "#00FF88";
+    context.lineWidth = 4;
     context.stroke();
     context.restore();
   }
@@ -198,6 +246,15 @@
     context.restore();
   }
 
+  function drawBoundaryMessage() {
+    context.save();
+    context.fillStyle = "white";
+    context.font = "16px system-ui, sans-serif";
+    context.textAlign = "left";
+    context.fillText(boundaryMessage, 40, 78);
+    context.restore();
+  }
+
   function render(time) {
     drawOceanBackground(time);
     window.requestAnimationFrame(render);
@@ -208,22 +265,27 @@
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
     canvas.addEventListener("pointerdown", (event) => {
-      if (!event.isPrimary || event.button !== 0 || boundaryCompleted) {
+      if (!event.isPrimary || event.button !== 0) {
         return;
       }
 
       suppressNextClick = false;
       const point = getCanvasPoint(event);
-      startBoundaryDrawing(point.x, point.y);
+      pointerStartPoint = point;
+      pointerHasMoved = false;
       activePointerId = event.pointerId;
+      startBoundaryDrawing(point.x, point.y);
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener("pointermove", (event) => {
-      if (event.pointerId !== activePointerId) {
+      if (event.pointerId !== activePointerId || !pointerStartPoint) {
         return;
       }
 
       const point = getCanvasPoint(event);
+      if (Math.hypot(point.x - pointerStartPoint.x, point.y - pointerStartPoint.y) >= 10) {
+        pointerHasMoved = true;
+      }
       continueBoundaryDrawing(point.x, point.y);
     });
     canvas.addEventListener("pointerup", (event) => {
@@ -231,18 +293,20 @@
         return;
       }
 
-      finishBoundaryDrawing();
-      suppressNextClick = boundaryPoints.length > 1;
+      finishBoundaryValidation();
+      suppressNextClick = pointerHasMoved;
       activePointerId = null;
+      pointerStartPoint = null;
     });
     canvas.addEventListener("pointercancel", (event) => {
       if (event.pointerId !== activePointerId) {
         return;
       }
 
-      finishBoundaryDrawing();
-      suppressNextClick = boundaryPoints.length > 1;
+      finishBoundaryValidation();
+      suppressNextClick = pointerHasMoved;
       activePointerId = null;
+      pointerStartPoint = null;
     });
     canvas.addEventListener("click", (event) => {
       if (suppressNextClick) {

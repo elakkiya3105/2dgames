@@ -37,6 +37,7 @@
   let levelCompleted = false;
   let playerLives = 3;
   let gameOver = false;
+  let gamePaused = false;
   let collisionPenaltyActive = false;
   let gameTime = 120;
   let timerInterval = null;
@@ -582,13 +583,13 @@
   }
 
   function startGameTimer() {
-    if (timerRunning || gameOver || levelCompleted) {
+    if (timerRunning || gameOver || gamePaused || levelCompleted) {
       return;
     }
 
     timerRunning = true;
     timerInterval = window.setInterval(() => {
-      if (gameOver || levelCompleted) {
+      if (gameOver || gamePaused || levelCompleted) {
         stopGameTimer();
         return;
       }
@@ -608,6 +609,130 @@
     }
 
     timerRunning = false;
+  }
+
+  function createPauseMenu() {
+    let menu = document.getElementById("pauseMenu");
+    if (menu) {
+      return menu;
+    }
+
+    menu = document.createElement("div");
+    menu.id = "pauseMenu";
+    menu.setAttribute("role", "dialog");
+    menu.setAttribute("aria-modal", "true");
+    menu.setAttribute("aria-labelledby", "pauseMenuTitle");
+    menu.style.position = "fixed";
+    menu.style.top = "0";
+    menu.style.right = "0";
+    menu.style.bottom = "0";
+    menu.style.left = "0";
+    menu.style.zIndex = "20";
+    menu.style.display = "none";
+    menu.style.alignItems = "center";
+    menu.style.justifyContent = "center";
+    menu.style.padding = "20px";
+    menu.style.background = "rgba(0, 0, 0, 0.72)";
+
+    const panel = document.createElement("div");
+    panel.style.padding = "24px 32px";
+    panel.style.textAlign = "center";
+    panel.style.background = "#263238";
+    panel.style.color = "white";
+    panel.style.borderRadius = "10px";
+
+    const title = document.createElement("h2");
+    title.id = "pauseMenuTitle";
+    title.textContent = "Game Paused";
+    const resumeButton = document.createElement("button");
+    resumeButton.id = "resumeGameButton";
+    resumeButton.type = "button";
+    resumeButton.textContent = "Resume";
+    resumeButton.addEventListener("click", resumeGame);
+    const restartButton = document.createElement("button");
+    restartButton.id = "restartGameButton";
+    restartButton.type = "button";
+    restartButton.textContent = "Restart Level";
+    restartButton.addEventListener("click", restartCurrentLevel);
+
+    panel.append(title, resumeButton, restartButton);
+    menu.appendChild(panel);
+    document.body.appendChild(menu);
+    return menu;
+  }
+
+  function pauseGame() {
+    if (gameOver || levelCompleted || gamePaused) {
+      return;
+    }
+
+    gamePaused = true;
+    stopGameTimer();
+
+    if (activePointerId !== null) {
+      const pointerId = activePointerId;
+      activePointerId = null;
+      pointerStartPoint = null;
+      pointerHasMoved = false;
+      pointerBlocked = false;
+      suppressNextClick = true;
+      isDrawingBoundary = false;
+      boundaryPoints = [];
+      boundaryArea = 0;
+      boundaryValid = false;
+      boundaryMessage = "Boundary drawing cancelled while paused.";
+      if (canvas.hasPointerCapture(pointerId)) {
+        canvas.releasePointerCapture(pointerId);
+      }
+    }
+
+    const menu = createPauseMenu();
+    menu.style.display = "flex";
+    menu.querySelector("#resumeGameButton")?.focus();
+    console.log("Game Paused");
+  }
+
+  function resumeGame() {
+    if (gameOver || levelCompleted || !gamePaused) {
+      return;
+    }
+
+    gamePaused = false;
+    const menu = document.getElementById("pauseMenu");
+    if (menu) {
+      menu.style.display = "none";
+    }
+
+    startGameTimer();
+    canvas.focus();
+    console.log("Game Resumed");
+  }
+
+  function restartCurrentLevel() {
+    gamePaused = false;
+    gameOver = false;
+    playerLives = 3;
+
+    const menu = document.getElementById("pauseMenu");
+    if (menu) {
+      menu.style.display = "none";
+    }
+
+    resetCurrentLevel();
+    canvas.focus();
+  }
+
+  function handlePauseShortcut(event) {
+    if (event.key !== "Escape" || event.repeat) {
+      return;
+    }
+
+    event.preventDefault();
+    if (gamePaused) {
+      resumeGame();
+    } else {
+      pauseGame();
+    }
   }
 
   function handleTimeUp() {
@@ -1250,7 +1375,10 @@
   }
 
   function render(time) {
-    updateConveyors();
+    if (!gamePaused) {
+      updateConveyors();
+    }
+
     drawOceanBackground(time);
     window.requestAnimationFrame(render);
   }
@@ -1258,13 +1386,16 @@
   function initializeGame() {
     createGrid();
     resizeCanvas();
+    canvas.tabIndex = 0;
     createRestartButton();
     updateSoundButton();
+    createPauseMenu();
     window.addEventListener("resize", resizeCanvas);
+    document.addEventListener("keydown", handlePauseShortcut);
     gameTime = getLevelTime();
     startGameTimer();
     canvas.addEventListener("pointerdown", (event) => {
-      if (gameOver || !event.isPrimary || event.button !== 0) {
+      if (gameOver || gamePaused || !event.isPrimary || event.button !== 0) {
         return;
       }
 
@@ -1289,7 +1420,7 @@
       }
     });
     canvas.addEventListener("pointermove", (event) => {
-      if (gameOver) {
+      if (gameOver || gamePaused) {
         return;
       }
 
@@ -1330,7 +1461,7 @@
         return;
       }
 
-      if (!pointerBlocked) {
+      if (!gamePaused && !pointerBlocked) {
         finishBoundaryValidation();
       }
       suppressNextClick = pointerBlocked || pointerHasMoved;
@@ -1343,7 +1474,7 @@
         return;
       }
 
-      if (!pointerBlocked) {
+      if (!gamePaused && !pointerBlocked) {
         finishBoundaryValidation();
       }
       suppressNextClick = pointerBlocked || pointerHasMoved;
@@ -1357,7 +1488,7 @@
         return;
       }
 
-      if (gameOver) {
+      if (gameOver || gamePaused) {
         return;
       }
 

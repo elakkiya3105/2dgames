@@ -17,6 +17,10 @@
   let playerScore = 0;
   let capturedCount = 0;
   let boundaryArea = 0;
+  let conveyorActivationCount = 0;
+  let conveyorDirection = 1;
+  let conveyorSpeed = 2;
+  let conveyorOffset = 0;
   let boundaryPoints = [];
   let isDrawingBoundary = false;
   let boundaryCompleted = false;
@@ -39,6 +43,23 @@
 
     canvas.style.width = `${GAME_WIDTH * scale}px`;
     canvas.style.height = `${GAME_HEIGHT * scale}px`;
+  }
+
+  function activateConveyor() {
+    conveyorActivationCount += 1;
+    if (conveyorActivationCount % 3 === 0) {
+      conveyorDirection *= -1;
+      console.log("Conveyor direction reversed!");
+    }
+
+    console.log(
+      "Conveyor Direction:",
+      conveyorDirection === 1 ? "Forward" : "Backward"
+    );
+  }
+
+  function moveConveyor() {
+    return conveyorSpeed * conveyorDirection;
   }
 
   function drawOceanBackground(time) {
@@ -67,6 +88,7 @@
     drawPlayerProgress(context);
     displayCapturedCount(context);
     drawTerritoryInfo(context, GAME_WIDTH);
+    drawConveyorStatus(context);
   }
 
   function drawLightShafts(time) {
@@ -147,6 +169,7 @@
 
     drawBarrel(ctx, deckX + 50, deckY + 70);
     drawBarrel(ctx, deckX + deckWidth - 90, deckY + 100);
+    drawConveyorBelt(ctx, width, height);
 
     ctx.fillStyle = "rgba(0, 75, 105, 0.18)";
     ctx.fillRect(0, 0, width, height);
@@ -166,6 +189,31 @@
     ctx.moveTo(x, y + 32);
     ctx.lineTo(x + 35, y + 32);
     ctx.stroke();
+  }
+
+  function drawConveyorBelt(ctx, width, height) {
+    const beltX = width * 0.32;
+    const beltY = height * 0.82;
+    const beltWidth = width * 0.36;
+    const beltHeight = 28;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(beltX, beltY, beltWidth, beltHeight);
+    ctx.clip();
+    ctx.fillStyle = "#29201a";
+    ctx.fillRect(beltX, beltY, beltWidth, beltHeight);
+    ctx.strokeStyle = "#b69a6c";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(beltX, beltY, beltWidth, beltHeight);
+
+    for (let x = beltX - conveyorOffset; x < beltX + beltWidth; x += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x, beltY + 4);
+      ctx.lineTo(x, beltY + beltHeight - 4);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function createGrid() {
@@ -207,6 +255,7 @@
       cell.selected = true;
       selectedCells.push(cell);
       territoryArea = selectedCells.length;
+      activateConveyor();
     }
   }
 
@@ -464,7 +513,7 @@
     ctx.save();
 
     ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
-    ctx.fillRect(panelX, 10, 220, 65);
+    ctx.fillRect(panelX, 10, 220, 96);
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 16px Arial";
@@ -495,6 +544,23 @@
     ctx.restore();
   }
 
+  function drawConveyorStatus(ctx) {
+    if (!ctx) {
+      return;
+    }
+
+    ctx.save();
+    ctx.fillStyle = "#ffcc00";
+    ctx.font = "bold 16px Arial";
+    ctx.textAlign = "right";
+    ctx.fillText(
+      `Conveyor: ${conveyorDirection === 1 ? "Forward" : "Reverse"}`,
+      ctx.canvas.width - 20,
+      92
+    );
+    ctx.restore();
+  }
+
   function drawBoundaryMessage() {
     context.save();
     context.fillStyle = "white";
@@ -518,6 +584,10 @@
   }
 
   function render(time) {
+    conveyorOffset = (conveyorOffset + moveConveyor()) % 24;
+    if (conveyorOffset < 0) {
+      conveyorOffset += 24;
+    }
     drawOceanBackground(time);
     window.requestAnimationFrame(render);
   }

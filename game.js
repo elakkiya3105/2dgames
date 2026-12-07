@@ -58,9 +58,9 @@
     drawSeafloor();
     drawGalleonDeck(context, canvas);
     drawGrid();
-    drawCapturedTerritories(context);
     drawBoundary();
     drawClosingBoundary();
+    drawCapturedTerritories(context);
     drawTerritoryArea();
     drawBoundaryMessage();
   }

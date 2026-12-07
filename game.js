@@ -4,6 +4,9 @@
   const GAME_WIDTH = 1280;
   const GAME_HEIGHT = 720;
   const GAME_SAVE_KEY = "galleonPlanimeterProgress";
+  const GAME_SETTINGS_KEY = "galleonGameSettings";
+  const DIFFICULTY_OPTIONS = ["Easy", "Normal", "Hard"];
+  const THEME_OPTIONS = ["Ocean", "Dark", "Classic"];
   const GRID_SIZE = 40;
   const GRID_COLS = 15;
   const GRID_ROWS = 10;
@@ -39,12 +42,18 @@
   let playerLives = 3;
   let gameOver = false;
   let gamePaused = false;
+  let settingsPanelOpen = false;
   let collisionPenaltyActive = false;
   let gameTime = 120;
   let timerInterval = null;
   let timerRunning = false;
   let gameSoundEnabled = true;
   let gameAudioContext = null;
+  let gameSettings = {
+    sound: true,
+    difficulty: "Normal",
+    theme: "Ocean"
+  };
   let gameSoundAvailable =
     typeof window.AudioContext === "function" ||
     typeof window.webkitAudioContext === "function";
@@ -179,6 +188,8 @@
 
     gameSoundEnabled = !gameSoundEnabled;
     updateSoundButton();
+    gameSettings.sound = gameSoundEnabled;
+    saveGameSettings();
     console.log(gameSoundEnabled ? "Sound Enabled" : "Sound Disabled");
   }
 
@@ -211,6 +222,294 @@
     button.textContent = gameSoundAvailable
       ? `Sound: ${gameSoundEnabled ? "ON" : "OFF"}`
       : "Sound: Unavailable";
+  }
+
+  function loadGameSettings() {
+    let savedSettings;
+    try {
+      savedSettings = window.localStorage.getItem(GAME_SETTINGS_KEY);
+    } catch (error) {
+      console.error("Unable to read game settings:", error);
+      return;
+    }
+
+    if (savedSettings === null) {
+      gameSoundEnabled = gameSettings.sound;
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(savedSettings);
+    } catch (error) {
+      console.error("Game settings could not be parsed:", error);
+      return;
+    }
+
+    if (!parsed || typeof parsed !== "object") {
+      console.error("Saved game settings have an invalid format.");
+      return;
+    }
+
+    const validSound = typeof parsed.sound === "boolean";
+    const validDifficulty = DIFFICULTY_OPTIONS.includes(parsed.difficulty);
+    const validTheme = THEME_OPTIONS.includes(parsed.theme);
+    if (!validSound || !validDifficulty || !validTheme) {
+      console.error("Saved game settings contain unsupported values.");
+    }
+
+    gameSettings = {
+      sound: validSound ? parsed.sound : true,
+      difficulty: validDifficulty ? parsed.difficulty : "Normal",
+      theme: validTheme ? parsed.theme : "Ocean"
+    };
+    gameSoundEnabled = gameSettings.sound;
+  }
+
+  function saveGameSettings() {
+    gameSettings.sound = gameSoundEnabled;
+
+    try {
+      window.localStorage.setItem(
+        GAME_SETTINGS_KEY,
+        JSON.stringify(gameSettings)
+      );
+    } catch (error) {
+      console.error("Unable to save game settings:", error);
+      const status = document.getElementById("gameSettingsStatus");
+      if (status) {
+        status.textContent = "Settings could not be saved.";
+      }
+      return false;
+    }
+
+    console.log("Game settings saved!");
+    return true;
+  }
+
+  function createSettingsField(labelText, id, options) {
+    const label = document.createElement("label");
+    label.htmlFor = id;
+    label.textContent = labelText;
+
+    const select = document.createElement("select");
+    select.id = id;
+    options.forEach((value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    });
+
+    label.appendChild(select);
+    return label;
+  }
+
+  function createSettingsPanel() {
+    const toggleButton = document.createElement("button");
+    toggleButton.type = "button";
+    toggleButton.id = "gameSettingsButton";
+    toggleButton.textContent = "Settings";
+    toggleButton.setAttribute("aria-expanded", "false");
+    toggleButton.setAttribute("aria-controls", "gameSettingsPanel");
+    toggleButton.style.position = "fixed";
+    toggleButton.style.left = "140px";
+    toggleButton.style.bottom = "20px";
+    toggleButton.style.zIndex = "10";
+    toggleButton.style.padding = "10px 20px";
+    toggleButton.style.backgroundColor = "#455a64";
+    toggleButton.style.color = "white";
+    toggleButton.style.border = "none";
+    toggleButton.style.borderRadius = "6px";
+    toggleButton.style.cursor = "pointer";
+    toggleButton.addEventListener("click", toggleSettingsPanel);
+
+    const panel = document.createElement("section");
+    panel.id = "gameSettingsPanel";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-modal", "true");
+    panel.setAttribute("aria-labelledby", "gameSettingsTitle");
+    panel.style.position = "fixed";
+    panel.style.top = "0";
+    panel.style.right = "0";
+    panel.style.bottom = "0";
+    panel.style.left = "0";
+    panel.style.zIndex = "25";
+    panel.style.display = "none";
+    panel.style.alignItems = "center";
+    panel.style.justifyContent = "center";
+    panel.style.padding = "20px";
+    panel.style.background = "rgba(0, 0, 0, 0.72)";
+    panel.style.overflowY = "auto";
+
+    const settingsCard = document.createElement("div");
+    settingsCard.style.minWidth = "260px";
+    settingsCard.style.maxWidth = "100%";
+    settingsCard.style.padding = "20px";
+    settingsCard.style.borderRadius = "10px";
+    settingsCard.style.background = "#263238";
+    settingsCard.style.color = "#ffffff";
+    settingsCard.style.boxShadow = "0 8px 32px rgba(0, 0, 0, 0.6)";
+
+    const title = document.createElement("h2");
+    title.id = "gameSettingsTitle";
+    title.textContent = "Game Settings";
+    const soundField = createSettingsField(
+      "Sound: ",
+      "soundSetting",
+      ["ON", "OFF"]
+    );
+    const difficultyField = createSettingsField(
+      "Difficulty: ",
+      "difficultySetting",
+      DIFFICULTY_OPTIONS
+    );
+    const themeField = createSettingsField(
+      "Theme: ",
+      "themeSetting",
+      THEME_OPTIONS
+    );
+    [soundField, difficultyField, themeField].forEach((field) => {
+      field.style.display = "flex";
+      field.style.justifyContent = "space-between";
+      field.style.alignItems = "center";
+      field.style.gap = "16px";
+      field.style.marginBottom = "12px";
+    });
+
+    const status = document.createElement("p");
+    status.id = "gameSettingsStatus";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    status.textContent = "Choose settings and save to apply.";
+
+    const actions = document.createElement("div");
+    actions.style.display = "flex";
+    actions.style.justifyContent = "flex-end";
+    actions.style.gap = "8px";
+    const saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.id = "saveSettingsButton";
+    saveButton.textContent = "Save Settings";
+    saveButton.addEventListener("click", applyGameSettings);
+    const closeButton = document.createElement("button");
+    closeButton.type = "button";
+    closeButton.textContent = "Close";
+    closeButton.addEventListener("click", closeSettingsPanel);
+    actions.append(saveButton, closeButton);
+
+    settingsCard.append(title, soundField, difficultyField, themeField, status, actions);
+    panel.appendChild(settingsCard);
+    document.body.append(toggleButton, panel);
+
+    document.getElementById("soundSetting").value =
+      gameSoundEnabled ? "ON" : "OFF";
+    document.getElementById("difficultySetting").value =
+      gameSettings.difficulty;
+    document.getElementById("themeSetting").value = gameSettings.theme;
+    applyGameTheme(gameSettings.theme);
+  }
+
+  function toggleSettingsPanel() {
+    const panel = document.getElementById("gameSettingsPanel");
+    const toggleButton = document.getElementById("gameSettingsButton");
+    if (!panel || !(toggleButton instanceof HTMLButtonElement)) {
+      return;
+    }
+
+    const isOpen = panel.style.display !== "none";
+    if (isOpen) {
+      closeSettingsPanel();
+      return;
+    }
+
+    panel.style.display = "flex";
+    settingsPanelOpen = true;
+    stopGameTimer();
+    toggleButton.setAttribute("aria-expanded", String(!isOpen));
+    document.getElementById("soundSetting").value =
+      gameSoundEnabled ? "ON" : "OFF";
+    document.getElementById("difficultySetting").value =
+      gameSettings.difficulty;
+    document.getElementById("themeSetting").value = gameSettings.theme;
+    document.getElementById("soundSetting").focus();
+  }
+
+  function closeSettingsPanel() {
+    const panel = document.getElementById("gameSettingsPanel");
+    const toggleButton = document.getElementById("gameSettingsButton");
+    if (panel) {
+      panel.style.display = "none";
+    }
+    settingsPanelOpen = false;
+    if (toggleButton instanceof HTMLButtonElement) {
+      toggleButton.setAttribute("aria-expanded", "false");
+      toggleButton.focus();
+    }
+    startGameTimer();
+  }
+
+  function applyGameSettings() {
+    const soundValue = document.getElementById("soundSetting").value;
+    const sound = soundValue === "ON";
+    const difficulty = document.getElementById("difficultySetting").value;
+    const theme = document.getElementById("themeSetting").value;
+    if (
+      !["ON", "OFF"].includes(soundValue) ||
+      !DIFFICULTY_OPTIONS.includes(difficulty) ||
+      !THEME_OPTIONS.includes(theme)
+    ) {
+      const status = document.getElementById("gameSettingsStatus");
+      if (status) {
+        status.textContent = "Choose a valid difficulty and theme.";
+      }
+      return false;
+    }
+
+    const previousDifficulty = gameSettings.difficulty;
+    gameSettings = { sound, difficulty, theme };
+    gameSoundEnabled = sound;
+    if (gameSettings.difficulty !== previousDifficulty) {
+      refreshLevelCompletionForDifficulty();
+    }
+    applyGameTheme(theme);
+    updateSoundButton();
+    gameSettings.sound = gameSoundEnabled;
+    const status = document.getElementById("gameSettingsStatus");
+    if (status) {
+      status.textContent = "Settings applied.";
+    }
+    if (!saveGameSettings()) {
+      return false;
+    }
+
+    closeSettingsPanel();
+    return true;
+  }
+
+  function applyGameTheme(theme) {
+    const themes = {
+      Ocean: {
+        background: "#123c50",
+        text: "#ffffff",
+        canvasFilter: "none"
+      },
+      Dark: {
+        background: "#151515",
+        text: "#ffffff",
+        canvasFilter: "brightness(0.72) saturate(0.8)"
+      },
+      Classic: {
+        background: "#e8d8b0",
+        text: "#222222",
+        canvasFilter: "sepia(0.3) saturate(0.9) brightness(1.05)"
+      }
+    };
+
+    const selectedTheme = themes[theme] || themes.Ocean;
+    document.body.style.background = selectedTheme.background;
+    document.body.style.color = selectedTheme.text;
+    canvas.style.filter = selectedTheme.canvasFilter;
   }
 
   function activateBoundaryWheel() {
@@ -584,13 +883,19 @@
   }
 
   function startGameTimer() {
-    if (timerRunning || gameOver || gamePaused || levelCompleted) {
+    if (
+      timerRunning ||
+      gameOver ||
+      gamePaused ||
+      settingsPanelOpen ||
+      levelCompleted
+    ) {
       return;
     }
 
     timerRunning = true;
     timerInterval = window.setInterval(() => {
-      if (gameOver || gamePaused || levelCompleted) {
+      if (gameOver || gamePaused || settingsPanelOpen || levelCompleted) {
         stopGameTimer();
         return;
       }
@@ -729,6 +1034,12 @@
     }
 
     event.preventDefault();
+    const settingsPanel = document.getElementById("gameSettingsPanel");
+    if (settingsPanel && settingsPanel.style.display !== "none") {
+      closeSettingsPanel();
+      return;
+    }
+
     if (gamePaused) {
       resumeGame();
     } else {
@@ -962,9 +1273,26 @@
   }
 
   function getCurrentDifficulty() {
-    return levelDifficulty[currentLevel] || {
+    const levelSettings = levelDifficulty[currentLevel] || {
       difficulty: "Expert",
       targetArea: 120 + (currentLevel - 10) * 10
+    };
+    const targetMultipliers = {
+      Easy: 0.75,
+      Normal: 1,
+      Hard: 1.25
+    };
+
+    return {
+      difficulty: gameSettings.difficulty,
+      levelTier: levelSettings.difficulty,
+      targetArea: Math.max(
+        1,
+        Math.ceil(
+          levelSettings.targetArea *
+            (targetMultipliers[gameSettings.difficulty] || 1)
+        )
+      )
     };
   }
 
@@ -1152,17 +1480,43 @@
     }
 
     if (checkDifficultyProgress(calculatedArea)) {
-      levelCompleted = true;
-      stopGameTimer();
-      playLevelCompleteSound();
-      saveCompletedLevel();
-      console.log("LEVEL COMPLETED!");
+      completeCurrentLevel();
       return true;
     }
 
     levelCompleted = false;
     console.log("Target not reached yet!");
     return false;
+  }
+
+  function completeCurrentLevel() {
+    levelCompleted = true;
+    boundaryCompleted = true;
+    stopGameTimer();
+    playLevelCompleteSound();
+    saveCompletedLevel();
+    console.log("LEVEL COMPLETED!");
+  }
+
+  function refreshLevelCompletionForDifficulty() {
+    if (gameOver) {
+      return;
+    }
+
+    const capturedArea = getTotalCapturedArea() / (GRID_SIZE * GRID_SIZE);
+    if (capturedArea >= getLevelTarget() && !levelCompleted) {
+      completeCurrentLevel();
+    } else if (capturedArea < getLevelTarget() && levelCompleted) {
+      levelCompleted = false;
+      boundaryPoints = [];
+      boundaryArea = 0;
+      boundaryValid = false;
+      boundaryCompleted = false;
+      isDrawingBoundary = false;
+      boundaryMessage = "Difficulty changed; keep capturing territory.";
+      saveGameProgress();
+      startGameTimer();
+    }
   }
 
   function saveCompletedLevel() {
@@ -1436,7 +1790,11 @@
     const info = getCurrentDifficulty();
     ctx.fillStyle = "#ffffff";
     ctx.font = "14px Arial";
-    ctx.fillText(`Difficulty: ${info.difficulty}`, panelX + 10, 126);
+    ctx.fillText(
+      `Difficulty: ${info.difficulty} (${info.levelTier})`,
+      panelX + 10,
+      126
+    );
     ctx.fillText(`Target Area: ${info.targetArea} grid cells`, panelX + 10, 148);
     ctx.fillStyle = "#ff6666";
     ctx.font = "bold 14px Arial";
@@ -1547,7 +1905,7 @@
   }
 
   function render(time) {
-    if (!gamePaused) {
+    if (!gamePaused && !settingsPanelOpen) {
       updateConveyors();
     }
 
@@ -1561,13 +1919,21 @@
     canvas.tabIndex = 0;
     createRestartButton();
     updateSoundButton();
+    gameSettings.sound = gameSoundEnabled;
     createPauseMenu();
+    createSettingsPanel();
     window.addEventListener("resize", resizeCanvas);
     document.addEventListener("keydown", handlePauseShortcut);
     gameTime = getLevelTime();
     startGameTimer();
     canvas.addEventListener("pointerdown", (event) => {
-      if (gameOver || gamePaused || !event.isPrimary || event.button !== 0) {
+      if (
+        gameOver ||
+        gamePaused ||
+        settingsPanelOpen ||
+        !event.isPrimary ||
+        event.button !== 0
+      ) {
         return;
       }
 
@@ -1592,7 +1958,7 @@
       }
     });
     canvas.addEventListener("pointermove", (event) => {
-      if (gameOver || gamePaused) {
+      if (gameOver || gamePaused || settingsPanelOpen) {
         return;
       }
 
@@ -1633,7 +1999,7 @@
         return;
       }
 
-      if (!gamePaused && !pointerBlocked) {
+      if (!gamePaused && !settingsPanelOpen && !pointerBlocked) {
         finishBoundaryValidation();
       }
       suppressNextClick = pointerBlocked || pointerHasMoved;
@@ -1646,7 +2012,7 @@
         return;
       }
 
-      if (!gamePaused && !pointerBlocked) {
+      if (!gamePaused && !settingsPanelOpen && !pointerBlocked) {
         finishBoundaryValidation();
       }
       suppressNextClick = pointerBlocked || pointerHasMoved;
@@ -1660,7 +2026,7 @@
         return;
       }
 
-      if (gameOver || gamePaused) {
+      if (gameOver || gamePaused || settingsPanelOpen) {
         return;
       }
 
@@ -1675,6 +2041,7 @@
     window.requestAnimationFrame(render);
   }
 
+  loadGameSettings();
   loadGameProgress();
   initializeGame();
   showSavedProgress();

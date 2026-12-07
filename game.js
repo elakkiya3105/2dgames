@@ -35,6 +35,12 @@
   let capturedCount = 0;
   let currentLevel = 1;
   let levelCompleted = false;
+  let playerLives = 3;
+  let gameOver = false;
+  let collisionPenaltyActive = false;
+  let gameTime = 120;
+  let timerInterval = null;
+  let timerRunning = false;
   let boundaryArea = 0;
   let wheelActivationCount = 0;
   let conveyorDirection = 1;
@@ -333,6 +339,176 @@
     }
   }
 
+  function blockBoundaryForCannon() {
+    pointerBlocked = true;
+    isDrawingBoundary = false;
+    boundaryPoints = [];
+    boundaryArea = 0;
+    boundaryValid = false;
+    boundaryCompleted = false;
+    boundaryMessage = "Cannon ballast blocks your boundary!";
+    showCannonWarning();
+    applyCollisionPenalty();
+  }
+
+  function applyCollisionPenalty() {
+    if (gameOver || collisionPenaltyActive) {
+      return;
+    }
+
+    playerLives -= 1;
+    collisionPenaltyActive = true;
+    if (playerLives <= 0) {
+      endGame();
+    }
+    console.log("Player lost one life!");
+  }
+
+  function releaseCollisionPenalty() {
+    collisionPenaltyActive = false;
+  }
+
+  function endGame() {
+    gameOver = true;
+    stopGameTimer();
+    hideCannonWarning();
+
+    const levelRestartButton = document.getElementById("restartLevelButton");
+    if (levelRestartButton instanceof HTMLButtonElement) {
+      levelRestartButton.disabled = true;
+    }
+
+    showGameEndDialog(
+      "gameOverMessage",
+      "Game Over!",
+      "You have used all your lives.",
+      restartLivesSystem
+    );
+  }
+
+  function showGameEndDialog(id, title, descriptionText, restartHandler) {
+    let message = document.getElementById(id);
+    if (!message) {
+      message = document.createElement("div");
+      message.id = id;
+      message.setAttribute("role", "alertdialog");
+      message.setAttribute("aria-modal", "true");
+      message.style.position = "fixed";
+      message.style.top = "50%";
+      message.style.left = "50%";
+      message.style.transform = "translate(-50%, -50%)";
+      message.style.zIndex = "30";
+      message.style.padding = "24px 32px";
+      message.style.border = "1px solid #ff5555";
+      message.style.borderRadius = "10px";
+      message.style.backgroundColor = "rgba(10, 15, 20, 0.96)";
+      message.style.color = "#ffffff";
+      message.style.textAlign = "center";
+
+      const heading = document.createElement("h2");
+      heading.textContent = title;
+      const description = document.createElement("p");
+      description.textContent = descriptionText;
+      const restartButton = document.createElement("button");
+      restartButton.type = "button";
+      restartButton.textContent = "Try Again";
+      restartButton.addEventListener("click", restartHandler);
+      message.append(heading, description, restartButton);
+      document.body.appendChild(message);
+    }
+
+    message.style.display = "block";
+    message.querySelector("button")?.focus();
+  }
+
+  function restartLivesSystem() {
+    playerLives = 3;
+    gameOver = false;
+    collisionPenaltyActive = false;
+    resetCurrentLevel();
+
+    const message = document.getElementById("gameOverMessage");
+    if (message) {
+      message.style.display = "none";
+    }
+
+    const levelRestartButton = document.getElementById("restartLevelButton");
+    if (levelRestartButton instanceof HTMLButtonElement) {
+      levelRestartButton.disabled = false;
+      levelRestartButton.focus();
+    }
+  }
+
+  function getLevelTime() {
+    return Math.max(30, 120 - (currentLevel - 1) * 5);
+  }
+
+  function startGameTimer() {
+    if (timerRunning || gameOver || levelCompleted) {
+      return;
+    }
+
+    timerRunning = true;
+    timerInterval = window.setInterval(() => {
+      if (gameOver || levelCompleted) {
+        stopGameTimer();
+        return;
+      }
+
+      gameTime = Math.max(0, gameTime - 1);
+      if (gameTime === 0) {
+        stopGameTimer();
+        handleTimeUp();
+      }
+    }, 1000);
+  }
+
+  function stopGameTimer() {
+    if (timerInterval !== null) {
+      window.clearInterval(timerInterval);
+      timerInterval = null;
+    }
+
+    timerRunning = false;
+  }
+
+  function handleTimeUp() {
+    if (gameOver) {
+      return;
+    }
+
+    gameOver = true;
+    hideCannonWarning();
+
+    const levelRestartButton = document.getElementById("restartLevelButton");
+    if (levelRestartButton instanceof HTMLButtonElement) {
+      levelRestartButton.disabled = true;
+    }
+
+    showGameEndDialog(
+      "timeUpMessage",
+      "Time Up!",
+      "Try the level again.",
+      restartGameTimer
+    );
+  }
+
+  function restartGameTimer() {
+    gameOver = false;
+    resetCurrentLevel();
+
+    const message = document.getElementById("timeUpMessage");
+    if (message) {
+      message.style.display = "none";
+    }
+
+    const levelRestartButton = document.getElementById("restartLevelButton");
+    if (levelRestartButton instanceof HTMLButtonElement) {
+      levelRestartButton.disabled = false;
+      levelRestartButton.focus();
+    }
+  }
+
   function drawConveyorBelt(ctx, width, height) {
     const beltX = width * 0.32;
     const beltY = height * 0.82;
@@ -546,6 +722,7 @@
 
     if (checkDifficultyProgress(calculatedArea)) {
       levelCompleted = true;
+      stopGameTimer();
       console.log("LEVEL COMPLETED!");
       return true;
     }
@@ -563,6 +740,8 @@
 
     currentLevel += 1;
     resetLevelState();
+    resetLevelTimer();
+    startGameTimer();
     console.log(`Welcome to Level ${currentLevel}`);
     return true;
   }
@@ -585,6 +764,7 @@
     pointerHasMoved = false;
     pointerBlocked = false;
     suppressNextClick = false;
+    collisionPenaltyActive = false;
     wheelActivationCount = 0;
     conveyorDirection = 1;
     conveyors.forEach((conveyor) => {
@@ -597,7 +777,14 @@
 
   function resetCurrentLevel() {
     resetLevelState();
+    resetLevelTimer();
+    startGameTimer();
     console.log(`Level ${currentLevel} restarted!`);
+  }
+
+  function resetLevelTimer() {
+    stopGameTimer();
+    gameTime = getLevelTime();
   }
 
   function createRestartButton() {
@@ -787,7 +974,7 @@
     ctx.save();
 
     ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
-    ctx.fillRect(panelX, 10, 220, 156);
+    ctx.fillRect(panelX, 10, 220, 220);
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 16px Arial";
@@ -802,6 +989,7 @@
       58
     );
     drawDifficultyDisplay(ctx, panelX);
+    drawGameTimer(ctx, panelX);
 
     ctx.restore();
   }
@@ -812,6 +1000,22 @@
     ctx.font = "14px Arial";
     ctx.fillText(`Difficulty: ${info.difficulty}`, panelX + 10, 126);
     ctx.fillText(`Target Area: ${info.targetArea} grid cells`, panelX + 10, 148);
+    ctx.fillStyle = "#ff6666";
+    ctx.font = "bold 14px Arial";
+    ctx.fillText(`Player Lives: ${playerLives}`, panelX + 10, 176);
+  }
+
+  function drawGameTimer(ctx, panelX) {
+    const minutes = Math.floor(gameTime / 60);
+    const seconds = gameTime % 60;
+
+    ctx.fillStyle = gameTime <= 15 ? "#ff6666" : "#ffffff";
+    ctx.font = "bold 14px Arial";
+    ctx.fillText(
+      `Time Remaining: ${minutes}:${String(seconds).padStart(2, "0")}`,
+      panelX + 10,
+      202
+    );
   }
 
   function displayCapturedCount(ctx) {
@@ -915,8 +1119,10 @@
     resizeCanvas();
     createRestartButton();
     window.addEventListener("resize", resizeCanvas);
+    gameTime = getLevelTime();
+    startGameTimer();
     canvas.addEventListener("pointerdown", (event) => {
-      if (!event.isPrimary || event.button !== 0) {
+      if (gameOver || !event.isPrimary || event.button !== 0) {
         return;
       }
 
@@ -927,10 +1133,11 @@
       pointerBlocked = false;
       activePointerId = event.pointerId;
       canvas.setPointerCapture(event.pointerId);
+      if (!checkCannonCollision(point.x, point.y)) {
+        releaseCollisionPenalty();
+      }
       if (!levelCompleted && checkCannonCollision(point.x, point.y)) {
-        pointerBlocked = true;
-        boundaryMessage = "Cannon ballast blocks your boundary!";
-        showCannonWarning();
+        blockBoundaryForCannon();
         return;
       }
 
@@ -940,6 +1147,10 @@
       }
     });
     canvas.addEventListener("pointermove", (event) => {
+      if (gameOver) {
+        return;
+      }
+
       if (event.pointerId !== activePointerId || !pointerStartPoint) {
         return;
       }
@@ -955,16 +1166,11 @@
           checkCannonCollision(point.x, point.y) ||
           checkCannonCollisionOnSegment(lastPoint, point)
         ) {
-          pointerBlocked = true;
-          isDrawingBoundary = false;
-          boundaryPoints = [];
-          boundaryArea = 0;
-          boundaryValid = false;
-          boundaryMessage = "Cannon ballast blocks your boundary!";
-          showCannonWarning();
+          blockBoundaryForCannon();
         }
       } else if (pointerBlocked && !checkCannonCollision(point.x, point.y)) {
         hideCannonWarning();
+        releaseCollisionPenalty();
       }
 
       if (pointerBlocked) {
@@ -972,6 +1178,9 @@
       }
 
       hideCannonWarning();
+      if (!checkCannonCollision(point.x, point.y)) {
+        releaseCollisionPenalty();
+      }
       continueBoundaryDrawing(point.x, point.y);
     });
     canvas.addEventListener("pointerup", (event) => {
@@ -1003,6 +1212,10 @@
     canvas.addEventListener("click", (event) => {
       if (suppressNextClick) {
         suppressNextClick = false;
+        return;
+      }
+
+      if (gameOver) {
         return;
       }
 

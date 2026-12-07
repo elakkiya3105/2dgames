@@ -181,6 +181,10 @@
   }
 
   function updateSoundButton() {
+    if (!gameSoundAvailable) {
+      gameSoundEnabled = false;
+    }
+
     let button = document.getElementById("soundToggle");
     if (!(button instanceof HTMLButtonElement)) {
       button = document.createElement("button");

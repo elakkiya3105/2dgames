@@ -14,7 +14,6 @@
   let selectedCells = [];
   let territoryArea = 0;
   let capturedTerritories = [];
-  let totalCapturedArea = 0;
   let playerScore = 0;
   let capturedCount = 0;
   let boundaryArea = 0;
@@ -263,12 +262,12 @@
 
   function captureTerritory(points) {
     if (!points || points.length < 3) {
-      console.log("Invalid boundary!");
+      console.log("Invalid territory boundary!");
       return false;
     }
 
     const area = calculateTerritoryArea(points);
-    if (area <= 0) {
+    if (!Number.isFinite(area) || area <= 0) {
       console.log("No territory captured!");
       return false;
     }
@@ -280,12 +279,11 @@
     };
 
     capturedTerritories.push(territory);
-    totalCapturedArea += area;
     updatePlayerScore(area);
 
     console.log("Territory captured!");
     console.log("Captured Area:", area);
-    console.log("Total Area:", totalCapturedArea);
+    console.log("Total Area:", getTotalCapturedArea());
     return true;
   }
 
@@ -306,7 +304,10 @@
   }
 
   function getTotalCapturedArea() {
-    return totalCapturedArea;
+    return capturedTerritories.reduce(
+      (total, territory) => total + territory.area,
+      0
+    );
   }
 
   function validateBoundary() {

@@ -43,6 +43,7 @@
   let gameOver = false;
   let gamePaused = false;
   let settingsPanelOpen = false;
+  let helpPanelOpen = false;
   let collisionPenaltyActive = false;
   let gameTime = 120;
   let timerInterval = null;
@@ -512,6 +513,144 @@
     canvas.style.filter = selectedTheme.canvasFilter;
   }
 
+  function createGameHelp() {
+    if (document.getElementById("gameHelpPanel")) {
+      return;
+    }
+
+    const panel = document.createElement("section");
+    panel.id = "gameHelpPanel";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-modal", "true");
+    panel.setAttribute("aria-labelledby", "gameHelpTitle");
+    panel.style.position = "fixed";
+    panel.style.top = "0";
+    panel.style.right = "0";
+    panel.style.bottom = "0";
+    panel.style.left = "0";
+    panel.style.zIndex = "25";
+    panel.style.display = "none";
+    panel.style.alignItems = "center";
+    panel.style.justifyContent = "center";
+    panel.style.padding = "20px";
+    panel.style.background = "rgba(0, 0, 0, 0.72)";
+    panel.style.overflowY = "auto";
+
+    const card = document.createElement("div");
+    card.style.width = "min(540px, 100%)";
+    card.style.maxHeight = "calc(100vh - 40px)";
+    card.style.overflowY = "auto";
+    card.style.padding = "20px";
+    card.style.borderRadius = "12px";
+    card.style.background = "#123c50";
+    card.style.color = "#ffffff";
+
+    const title = document.createElement("h2");
+    title.id = "gameHelpTitle";
+    title.textContent = "How to Play";
+    card.appendChild(title);
+
+    const sections = [
+      {
+        heading: "Objective",
+        items: [
+          "Capture enough territory to meet the level target. Captured area carries over between boundaries in the current level."
+        ]
+      },
+      {
+        heading: "Controls",
+        items: [
+          "Click a grid cell to claim it.",
+          "Click and drag on the canvas to trace a boundary. Release within one grid cell of your starting point to close it.",
+          "Press Escape to pause or resume. Escape also closes Help or Settings."
+        ]
+      },
+      {
+        heading: "Rules",
+        items: [
+          "Avoid cannon ballasts; each collision costs a life.",
+          "Complete the target before the level timer reaches zero.",
+          "Every third successful territory capture reverses the conveyors."
+        ]
+      },
+      {
+        heading: "Tips",
+        items: [
+          "Plan your route around the cannon obstacles.",
+          "Use Settings to adjust sound, theme, and difficulty. Easy lowers the target; Hard raises it."
+        ]
+      }
+    ];
+
+    sections.forEach((section) => {
+      const heading = document.createElement("h3");
+      heading.textContent = section.heading;
+      const list = document.createElement("ul");
+      section.items.forEach((text) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        list.appendChild(item);
+      });
+      card.append(heading, list);
+    });
+
+    const closeButton = document.createElement("button");
+    closeButton.id = "closeGameHelp";
+    closeButton.type = "button";
+    closeButton.textContent = "Close Help";
+    closeButton.addEventListener("click", closeGameHelp);
+    card.appendChild(closeButton);
+    panel.appendChild(card);
+    document.body.appendChild(panel);
+  }
+
+  function createHelpButton() {
+    const button = document.createElement("button");
+    button.id = "gameHelpButton";
+    button.type = "button";
+    button.textContent = "Help / Instructions";
+    button.setAttribute("aria-controls", "gameHelpPanel");
+    button.style.position = "fixed";
+    button.style.right = "20px";
+    button.style.bottom = "70px";
+    button.style.zIndex = "10";
+    button.style.padding = "10px 20px";
+    button.style.backgroundColor = "#1b6b72";
+    button.style.color = "white";
+    button.style.border = "none";
+    button.style.borderRadius = "6px";
+    button.style.cursor = "pointer";
+    button.addEventListener("click", openGameHelp);
+    document.body.appendChild(button);
+  }
+
+  function openGameHelp() {
+    if (gameOver) {
+      return;
+    }
+
+    const panel = document.getElementById("gameHelpPanel");
+    if (!panel) {
+      return;
+    }
+
+    helpPanelOpen = true;
+    stopGameTimer();
+    panel.style.display = "flex";
+    document.getElementById("closeGameHelp").focus();
+  }
+
+  function closeGameHelp() {
+    const panel = document.getElementById("gameHelpPanel");
+    if (panel) {
+      panel.style.display = "none";
+    }
+
+    helpPanelOpen = false;
+    startGameTimer();
+    document.getElementById("gameHelpButton")?.focus();
+  }
+
   function activateBoundaryWheel() {
     wheelActivationCount += 1;
     console.log(`Wheel Activation: ${wheelActivationCount}`);
@@ -888,6 +1027,7 @@
       gameOver ||
       gamePaused ||
       settingsPanelOpen ||
+      helpPanelOpen ||
       levelCompleted
     ) {
       return;
@@ -895,7 +1035,13 @@
 
     timerRunning = true;
     timerInterval = window.setInterval(() => {
-      if (gameOver || gamePaused || settingsPanelOpen || levelCompleted) {
+      if (
+        gameOver ||
+        gamePaused ||
+        settingsPanelOpen ||
+        helpPanelOpen ||
+        levelCompleted
+      ) {
         stopGameTimer();
         return;
       }
@@ -1034,6 +1180,11 @@
     }
 
     event.preventDefault();
+    if (helpPanelOpen) {
+      closeGameHelp();
+      return;
+    }
+
     const settingsPanel = document.getElementById("gameSettingsPanel");
     if (settingsPanel && settingsPanel.style.display !== "none") {
       closeSettingsPanel();
@@ -1905,7 +2056,7 @@
   }
 
   function render(time) {
-    if (!gamePaused && !settingsPanelOpen) {
+    if (!gamePaused && !settingsPanelOpen && !helpPanelOpen) {
       updateConveyors();
     }
 
@@ -1922,6 +2073,8 @@
     gameSettings.sound = gameSoundEnabled;
     createPauseMenu();
     createSettingsPanel();
+    createGameHelp();
+    createHelpButton();
     window.addEventListener("resize", resizeCanvas);
     document.addEventListener("keydown", handlePauseShortcut);
     gameTime = getLevelTime();
@@ -1931,6 +2084,7 @@
         gameOver ||
         gamePaused ||
         settingsPanelOpen ||
+        helpPanelOpen ||
         !event.isPrimary ||
         event.button !== 0
       ) {
@@ -1958,7 +2112,7 @@
       }
     });
     canvas.addEventListener("pointermove", (event) => {
-      if (gameOver || gamePaused || settingsPanelOpen) {
+      if (gameOver || gamePaused || settingsPanelOpen || helpPanelOpen) {
         return;
       }
 
@@ -1999,7 +2153,12 @@
         return;
       }
 
-      if (!gamePaused && !settingsPanelOpen && !pointerBlocked) {
+      if (
+        !gamePaused &&
+        !settingsPanelOpen &&
+        !helpPanelOpen &&
+        !pointerBlocked
+      ) {
         finishBoundaryValidation();
       }
       suppressNextClick = pointerBlocked || pointerHasMoved;
@@ -2012,7 +2171,12 @@
         return;
       }
 
-      if (!gamePaused && !settingsPanelOpen && !pointerBlocked) {
+      if (
+        !gamePaused &&
+        !settingsPanelOpen &&
+        !helpPanelOpen &&
+        !pointerBlocked
+      ) {
         finishBoundaryValidation();
       }
       suppressNextClick = pointerBlocked || pointerHasMoved;
@@ -2026,7 +2190,7 @@
         return;
       }
 
-      if (gameOver || gamePaused || settingsPanelOpen) {
+      if (gameOver || gamePaused || settingsPanelOpen || helpPanelOpen) {
         return;
       }
 

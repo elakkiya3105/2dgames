@@ -8,17 +8,17 @@
   const GRID_ROWS = 10;
   const GRID_X = (GAME_WIDTH - GRID_COLS * GRID_SIZE) / 2;
   const GRID_Y = (GAME_HEIGHT - GRID_ROWS * GRID_SIZE) / 2;
-  const levelTargets = {
-    1: 20,
-    2: 30,
-    3: 40,
-    4: 50,
-    5: 60,
-    6: 70,
-    7: 80,
-    8: 90,
-    9: 100,
-    10: 120
+  const levelDifficulty = {
+    1: { difficulty: "Easy", targetArea: 20 },
+    2: { difficulty: "Easy", targetArea: 30 },
+    3: { difficulty: "Medium", targetArea: 40 },
+    4: { difficulty: "Medium", targetArea: 50 },
+    5: { difficulty: "Medium", targetArea: 60 },
+    6: { difficulty: "Hard", targetArea: 70 },
+    7: { difficulty: "Hard", targetArea: 80 },
+    8: { difficulty: "Hard", targetArea: 90 },
+    9: { difficulty: "Expert", targetArea: 100 },
+    10: { difficulty: "Expert", targetArea: 120 }
   };
   const canvas = document.getElementById("game-canvas");
   const context = canvas.getContext("2d");
@@ -378,8 +378,24 @@
     );
   }
 
+  function getCurrentDifficulty() {
+    return levelDifficulty[currentLevel] || {
+      difficulty: "Expert",
+      targetArea: 120 + (currentLevel - 10) * 10
+    };
+  }
+
   function getLevelTarget() {
-    return levelTargets[currentLevel] || 120 + (currentLevel - 10) * 10;
+    return getCurrentDifficulty().targetArea;
+  }
+
+  function checkDifficultyProgress(calculatedArea) {
+    if (calculatedArea >= getCurrentDifficulty().targetArea) {
+      console.log("Target achieved!");
+      return true;
+    }
+
+    return false;
   }
 
   function checkLevelCompletion(calculatedArea) {
@@ -387,7 +403,7 @@
       return false;
     }
 
-    if (calculatedArea >= getLevelTarget()) {
+    if (checkDifficultyProgress(calculatedArea)) {
       levelCompleted = true;
       console.log("LEVEL COMPLETED!");
       return true;
@@ -625,7 +641,7 @@
     ctx.save();
 
     ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
-    ctx.fillRect(panelX, 10, 220, 96);
+    ctx.fillRect(panelX, 10, 220, 145);
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 16px Arial";
@@ -639,8 +655,17 @@
       panelX + 10,
       58
     );
+    drawDifficultyDisplay(ctx, panelX);
 
     ctx.restore();
+  }
+
+  function drawDifficultyDisplay(ctx, panelX) {
+    const info = getCurrentDifficulty();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "14px Arial";
+    ctx.fillText(`Difficulty: ${info.difficulty}`, panelX + 10, 120);
+    ctx.fillText(`Target Area: ${info.targetArea} grid cells`, panelX + 10, 142);
   }
 
   function displayCapturedCount(ctx) {

@@ -58,6 +58,7 @@
     drawSeafloor();
     drawGalleonDeck(context, canvas);
     drawGrid();
+    drawCapturedTerritories(context);
     drawBoundary();
     drawClosingBoundary();
     drawTerritoryArea();
@@ -360,6 +361,42 @@
     context.lineWidth = 4;
     context.stroke();
     context.restore();
+  }
+
+  function drawCapturedTerritories(ctx) {
+    if (!ctx) {
+      return;
+    }
+
+    capturedTerritories.forEach((territory) => {
+      const points = territory.points;
+      if (!points || points.length < 3) {
+        return;
+      }
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let index = 1; index < points.length; index += 1) {
+        ctx.lineTo(points[index].x, points[index].y);
+      }
+      ctx.closePath();
+
+      ctx.fillStyle = "rgba(0, 180, 120, 0.25)";
+      ctx.fill();
+
+      ctx.strokeStyle = "#00cc88";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      const centerX = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+      const centerY = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(`Area: ${territory.area.toFixed(2)}`, centerX, centerY);
+      ctx.restore();
+    });
   }
 
   function getCanvasPoint(event) {

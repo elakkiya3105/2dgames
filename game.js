@@ -13,6 +13,8 @@
   let gridCells = [];
   let selectedCells = [];
   let territoryArea = 0;
+  let capturedTerritories = [];
+  let totalCapturedArea = 0;
   let boundaryArea = 0;
   let boundaryPoints = [];
   let isDrawingBoundary = false;
@@ -254,6 +256,37 @@
     return area;
   }
 
+  function captureTerritory(points) {
+    if (!points || points.length < 3) {
+      console.log("Invalid boundary!");
+      return false;
+    }
+
+    const area = calculateTerritoryArea(points);
+    if (area <= 0) {
+      console.log("No territory captured!");
+      return false;
+    }
+
+    const territory = {
+      points: points.map((point) => ({ x: point.x, y: point.y })),
+      area,
+      captured: true
+    };
+
+    capturedTerritories.push(territory);
+    totalCapturedArea += area;
+
+    console.log("Territory captured!");
+    console.log("Captured Area:", area);
+    console.log("Total Area:", totalCapturedArea);
+    return true;
+  }
+
+  function getTotalCapturedArea() {
+    return totalCapturedArea;
+  }
+
   function validateBoundary() {
     if (boundaryPoints.length < 3) {
       boundaryValid = false;
@@ -264,10 +297,19 @@
     const firstPoint = boundaryPoints[0];
     const lastPoint = boundaryPoints[boundaryPoints.length - 1];
     if (getBoundaryDistance(firstPoint, lastPoint) <= GRID_SIZE) {
+      const area = displayTerritoryArea(boundaryPoints);
+      if (!captureTerritory(boundaryPoints)) {
+        boundaryValid = false;
+        boundaryCompleted = false;
+        boundaryArea = 0;
+        boundaryMessage = "No territory captured!";
+        return false;
+      }
+
       boundaryValid = true;
       boundaryCompleted = true;
-      boundaryMessage = "Boundary successfully closed!";
-      boundaryArea = displayTerritoryArea(boundaryPoints);
+      boundaryArea = area;
+      boundaryMessage = "Territory captured!";
       return true;
     }
 
@@ -334,6 +376,13 @@
     context.font = "18px system-ui, sans-serif";
     context.textAlign = "left";
     context.fillText(`Territory: ${territoryArea} cells`, 40, 48);
+    context.textAlign = "right";
+    context.fillText(
+      `Total captured: ${getTotalCapturedArea().toFixed(2)} square pixels`,
+      GAME_WIDTH - 40,
+      48
+    );
+    context.textAlign = "left";
     if (boundaryValid) {
       context.fillText(
         `Boundary area: ${boundaryArea.toFixed(2)} square pixels`,

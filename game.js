@@ -407,20 +407,7 @@
 
     if (currentLevel < totalLevels) {
       currentLevel += 1;
-      capturedTerritories = [];
-      selectedCells = [];
-      territoryArea = 0;
-      boundaryPoints = [];
-      boundaryArea = 0;
-      boundaryValid = false;
-      boundaryCompleted = false;
-      isDrawingBoundary = false;
-      boundaryMessage = "Draw a boundary to begin";
-      activePointerId = null;
-      pointerStartPoint = null;
-      pointerHasMoved = false;
-      levelCompleted = false;
-      allLevelsCompleted = false;
+      resetLevelState();
 
       console.log(`Welcome to Level ${currentLevel}`);
       return true;
@@ -429,6 +416,61 @@
     allLevelsCompleted = true;
     console.log("Congratulations! All levels completed!");
     return false;
+  }
+
+  function resetLevelState() {
+    capturedTerritories = [];
+    gridCells.forEach((cell) => {
+      cell.selected = false;
+    });
+    selectedCells = [];
+    territoryArea = 0;
+    boundaryPoints = [];
+    boundaryArea = 0;
+    boundaryValid = false;
+    boundaryCompleted = false;
+    isDrawingBoundary = false;
+    boundaryMessage = "Draw a boundary to begin";
+    activePointerId = null;
+    pointerStartPoint = null;
+    pointerHasMoved = false;
+    suppressNextClick = false;
+    conveyorActivationCount = 0;
+    conveyorDirection = 1;
+    conveyorOffset = 0;
+    levelCompleted = false;
+    allLevelsCompleted = false;
+  }
+
+  function resetCurrentLevel() {
+    resetLevelState();
+    console.log(`Level ${currentLevel} restarted!`);
+  }
+
+  function createRestartButton() {
+    const existingButton = document.getElementById("restartLevelButton");
+    if (existingButton instanceof HTMLButtonElement) {
+      return existingButton;
+    }
+
+    const restartButton = document.createElement("button");
+    restartButton.type = "button";
+    restartButton.textContent = "Restart Level";
+    restartButton.id = "restartLevelButton";
+    restartButton.style.position = "fixed";
+    restartButton.style.right = "20px";
+    restartButton.style.bottom = "20px";
+    restartButton.style.zIndex = "10";
+    restartButton.style.padding = "10px 20px";
+    restartButton.style.backgroundColor = "#e74c3c";
+    restartButton.style.color = "white";
+    restartButton.style.border = "none";
+    restartButton.style.borderRadius = "6px";
+    restartButton.style.cursor = "pointer";
+    restartButton.addEventListener("click", resetCurrentLevel);
+    document.body.appendChild(restartButton);
+
+    return restartButton;
   }
 
   function validateBoundary() {
@@ -708,6 +750,7 @@
   function initializeGame() {
     createGrid();
     resizeCanvas();
+    createRestartButton();
     window.addEventListener("resize", resizeCanvas);
     canvas.addEventListener("pointerdown", (event) => {
       if (!event.isPrimary || event.button !== 0) {

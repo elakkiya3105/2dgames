@@ -15,6 +15,8 @@
   let territoryArea = 0;
   let capturedTerritories = [];
   let totalCapturedArea = 0;
+  let playerScore = 0;
+  let capturedCount = 0;
   let boundaryArea = 0;
   let boundaryPoints = [];
   let isDrawingBoundary = false;
@@ -63,6 +65,7 @@
     drawCapturedTerritories(context);
     drawTerritoryArea();
     drawBoundaryMessage();
+    drawPlayerProgress(context);
   }
 
   function drawLightShafts(time) {
@@ -244,11 +247,12 @@
     let area = 0;
     for (let index = 0; index < points.length; index += 1) {
       const nextIndex = (index + 1) % points.length;
-      area += points[index].x * points[nextIndex].y;
-      area -= points[nextIndex].x * points[index].y;
+      area +=
+        points[index].x * points[nextIndex].y -
+        points[nextIndex].x * points[index].y;
     }
 
-    return Math.abs(area / 2);
+    return Math.abs(area) / 2;
   }
 
   function displayTerritoryArea(points) {
@@ -277,11 +281,28 @@
 
     capturedTerritories.push(territory);
     totalCapturedArea += area;
+    updatePlayerScore(area);
 
     console.log("Territory captured!");
     console.log("Captured Area:", area);
     console.log("Total Area:", totalCapturedArea);
     return true;
+  }
+
+  function updatePlayerScore(area) {
+    if (typeof area !== "number" || !Number.isFinite(area) || area <= 0) {
+      return;
+    }
+
+    playerScore += Math.floor(area);
+    capturedCount += 1;
+
+    console.log("Player Score:", playerScore);
+    console.log("Captured Territories:", capturedCount);
+  }
+
+  function getPlayerScore() {
+    return playerScore;
   }
 
   function getTotalCapturedArea() {
@@ -412,7 +433,7 @@
     context.fillStyle = "white";
     context.font = "18px system-ui, sans-serif";
     context.textAlign = "left";
-    context.fillText(`Territory: ${territoryArea} cells`, 40, 48);
+    context.fillText(`Territory: ${territoryArea} cells`, 40, 80);
     context.textAlign = "right";
     context.fillText(
       `Total captured: ${getTotalCapturedArea().toFixed(2)} square pixels`,
@@ -424,13 +445,17 @@
       context.fillText(
         `Boundary area: ${boundaryArea.toFixed(2)} square pixels`,
         40,
-        104
+        128
       );
     }
     context.textAlign = "center";
     context.font = "15px system-ui, sans-serif";
     context.fillStyle = "rgba(215, 243, 245, 0.78)";
-    context.fillText("Click to claim a square; drag to draw a boundary", GAME_WIDTH / 2, GRID_Y - 22);
+    context.fillText(
+      "Click to claim a square; drag to draw a boundary",
+      GAME_WIDTH / 2,
+      GRID_Y - 6
+    );
     context.restore();
   }
 
@@ -439,8 +464,22 @@
     context.fillStyle = "white";
     context.font = "16px system-ui, sans-serif";
     context.textAlign = "left";
-    context.fillText(boundaryMessage, 40, 78);
+    context.fillText(boundaryMessage, 40, 104);
     context.restore();
+  }
+
+  function drawPlayerProgress(ctx) {
+    if (!ctx) {
+      return;
+    }
+
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 18px Arial";
+    ctx.textAlign = "left";
+    ctx.fillText(`Score: ${getPlayerScore()}`, 40, 30);
+    ctx.fillText(`Territories: ${capturedCount}`, 40, 55);
+    ctx.restore();
   }
 
   function render(time) {

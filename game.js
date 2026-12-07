@@ -3,6 +3,7 @@
 
   const GAME_WIDTH = 1280;
   const GAME_HEIGHT = 720;
+  const GAME_SAVE_KEY = "galleonPlanimeterProgress";
   const GRID_SIZE = 40;
   const GRID_COLS = 15;
   const GRID_ROWS = 10;
@@ -971,6 +972,171 @@
     return getCurrentDifficulty().targetArea;
   }
 
+  function readSavedGameProgress() {
+    let savedData;
+    try {
+      savedData = window.localStorage.getItem(GAME_SAVE_KEY);
+    } catch (error) {
+      console.error("Unable to read saved progress:", error);
+      return { status: "unavailable" };
+    }
+
+    if (savedData === null) {
+      return { status: "missing" };
+    }
+
+    let progress;
+    try {
+      progress = JSON.parse(savedData);
+    } catch (error) {
+      console.error("Unable to parse saved progress:", error);
+      return { status: "invalid" };
+    }
+
+    if (
+      !progress ||
+      typeof progress !== "object" ||
+      !Number.isInteger(progress.currentLevel) ||
+      progress.currentLevel < 1 ||
+      progress.currentLevel > 1000
+    ) {
+      console.error("Saved progress has an invalid level.");
+      return { status: "invalid" };
+    }
+
+    return { status: "valid", progress };
+  }
+
+  function saveGameProgress() {
+    const progress = {
+      currentLevel,
+      playerLives,
+      levelCompleted,
+      savedAt: new Date().toISOString()
+    };
+
+    try {
+      window.localStorage.setItem(GAME_SAVE_KEY, JSON.stringify(progress));
+    } catch (error) {
+      console.error("Unable to save game progress:", error);
+      showSavedProgress("Unable to save progress.");
+      return false;
+    }
+
+    showSavedProgress();
+    console.log("Game progress saved!");
+    return true;
+  }
+
+  function loadGameProgress() {
+    const saved = readSavedGameProgress();
+    if (saved.status === "missing") {
+      console.log("No saved progress found.");
+      return false;
+    }
+
+    if (saved.status !== "valid") {
+      return false;
+    }
+
+    currentLevel = saved.progress.currentLevel;
+    playerLives = 3;
+    levelCompleted = saved.progress.levelCompleted === true;
+    console.log("Game progress loaded!");
+    return true;
+  }
+
+  function clearGameProgress() {
+    try {
+      window.localStorage.removeItem(GAME_SAVE_KEY);
+    } catch (error) {
+      console.error("Unable to clear saved progress:", error);
+      showSavedProgress("Unable to clear saved progress.");
+      return false;
+    }
+
+    currentLevel = 1;
+    playerLives = 3;
+    gameOver = false;
+    gamePaused = false;
+    levelCompleted = false;
+    resetCurrentLevel();
+
+    ["gameOverMessage", "timeUpMessage", "pauseMenu"].forEach((id) => {
+      const message = document.getElementById(id);
+      if (message) {
+        message.style.display = "none";
+      }
+    });
+
+    const levelRestartButton = document.getElementById("restartLevelButton");
+    if (levelRestartButton instanceof HTMLButtonElement) {
+      levelRestartButton.disabled = false;
+    }
+
+    showSavedProgress();
+    canvas.focus();
+    console.log("Saved progress cleared!");
+    return true;
+  }
+
+  function showSavedProgress(message) {
+    let display = document.getElementById("savedProgress");
+    if (!display) {
+      display = document.createElement("div");
+      display.id = "savedProgress";
+      display.style.position = "fixed";
+      display.style.left = "20px";
+      display.style.bottom = "70px";
+      display.style.zIndex = "10";
+      display.style.display = "flex";
+      display.style.flexWrap = "wrap";
+      display.style.alignItems = "center";
+      display.style.gap = "8px";
+      display.style.maxWidth = "calc(100vw - 40px)";
+      display.style.padding = "10px";
+      display.style.borderRadius = "8px";
+      display.style.background = "rgba(2, 11, 19, 0.9)";
+      display.style.color = "#ffffff";
+
+      const status = document.createElement("span");
+      status.id = "savedProgressStatus";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      const saveButton = document.createElement("button");
+      saveButton.type = "button";
+      saveButton.textContent = "Save Progress";
+      saveButton.addEventListener("click", saveGameProgress);
+      const clearButton = document.createElement("button");
+      clearButton.type = "button";
+      clearButton.textContent = "Clear Save";
+      clearButton.addEventListener("click", clearGameProgress);
+      display.append(status, saveButton, clearButton);
+      document.body.appendChild(display);
+    }
+
+    const status = document.getElementById("savedProgressStatus");
+    if (!(status instanceof HTMLSpanElement)) {
+      return;
+    }
+
+    if (message) {
+      status.textContent = message;
+      return;
+    }
+
+    const saved = readSavedGameProgress();
+    if (saved.status === "valid") {
+      status.textContent = saved.progress.levelCompleted
+        ? `Saved: Level ${saved.progress.currentLevel} completed`
+        : `Saved: Level ${saved.progress.currentLevel}`;
+    } else if (saved.status === "missing") {
+      status.textContent = "No saved game yet.";
+    } else {
+      status.textContent = "Saved progress unavailable.";
+    }
+  }
+
   function checkDifficultyProgress(calculatedArea) {
     if (calculatedArea >= getCurrentDifficulty().targetArea) {
       console.log("Target achieved!");
@@ -989,6 +1155,7 @@
       levelCompleted = true;
       stopGameTimer();
       playLevelCompleteSound();
+      saveCompletedLevel();
       console.log("LEVEL COMPLETED!");
       return true;
     }
@@ -996,6 +1163,10 @@
     levelCompleted = false;
     console.log("Target not reached yet!");
     return false;
+  }
+
+  function saveCompletedLevel() {
+    return saveGameProgress();
   }
 
   function moveToNextLevel() {
@@ -1008,6 +1179,7 @@
     resetLevelState();
     resetLevelTimer();
     startGameTimer();
+    saveGameProgress();
     console.log(`Welcome to Level ${currentLevel}`);
     return true;
   }
@@ -1503,5 +1675,7 @@
     window.requestAnimationFrame(render);
   }
 
+  loadGameProgress();
   initializeGame();
+  showSavedProgress();
 })();

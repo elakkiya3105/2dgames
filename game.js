@@ -5,8 +5,31 @@
   const GAME_HEIGHT = 720;
   const GAME_SAVE_KEY = "galleonPlanimeterProgress";
   const GAME_SETTINGS_KEY = "galleonGameSettings";
+  const GAME_ACHIEVEMENTS_KEY = "galleonAchievements";
   const DIFFICULTY_OPTIONS = ["Easy", "Normal", "Hard"];
   const THEME_OPTIONS = ["Ocean", "Dark", "Classic"];
+  const achievementDefinitions = [
+    {
+      key: "firstLevel",
+      title: "First Voyage",
+      description: "Complete your first level."
+    },
+    {
+      key: "fiveLevels",
+      title: "Explorer",
+      description: "Complete five levels."
+    },
+    {
+      key: "tenLevels",
+      title: "Master Navigator",
+      description: "Complete ten levels."
+    },
+    {
+      key: "perfectRun",
+      title: "Perfect Voyage",
+      description: "Complete a level without losing lives."
+    }
+  ];
   const GRID_SIZE = 40;
   const GRID_COLS = 15;
   const GRID_ROWS = 10;
@@ -44,6 +67,8 @@
   let gamePaused = false;
   let settingsPanelOpen = false;
   let helpPanelOpen = false;
+  let achievementsPanelOpen = false;
+  let achievementNotificationTimeout = null;
   let collisionPenaltyActive = false;
   let gameTime = 120;
   let timerInterval = null;
@@ -55,6 +80,13 @@
     difficulty: "Normal",
     theme: "Ocean"
   };
+  let gameAchievements = {
+    firstLevel: false,
+    fiveLevels: false,
+    tenLevels: false,
+    perfectRun: false
+  };
+  let totalLevelsCompleted = 0;
   let gameSoundAvailable =
     typeof window.AudioContext === "function" ||
     typeof window.webkitAudioContext === "function";
@@ -651,6 +683,295 @@
     document.getElementById("gameHelpButton")?.focus();
   }
 
+  function loadAchievements() {
+    let saved;
+    try {
+      saved = window.localStorage.getItem(GAME_ACHIEVEMENTS_KEY);
+    } catch (error) {
+      console.error("Unable to read achievements:", error);
+      return;
+    }
+
+    if (saved === null) {
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(saved);
+    } catch (error) {
+      console.error("Achievement data could not be parsed:", error);
+      return;
+    }
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      console.error("Saved achievements have an invalid format.");
+      return;
+    }
+
+    const validCount =
+      Number.isSafeInteger(parsed.totalLevelsCompleted) &&
+      parsed.totalLevelsCompleted >= 0;
+    const invalidFlag = [
+      "firstLevel",
+      "fiveLevels",
+      "tenLevels",
+      "perfectRun"
+    ].some(
+      (key) =>
+        parsed[key] !== undefined && typeof parsed[key] !== "boolean"
+    );
+    if (
+      parsed.totalLevelsCompleted !== undefined &&
+      !validCount
+    ) {
+      console.error("Saved level completion count is invalid.");
+    }
+    if (invalidFlag) {
+      console.error("Saved achievement flags have invalid values.");
+    }
+
+    const inferredCount = Math.max(
+      parsed.tenLevels === true ? 10 : 0,
+      parsed.fiveLevels === true ? 5 : 0,
+      parsed.firstLevel === true ? 1 : 0
+    );
+    totalLevelsCompleted = validCount
+      ? Math.max(parsed.totalLevelsCompleted, inferredCount)
+      : inferredCount;
+    gameAchievements = {
+      firstLevel: parsed.firstLevel === true || totalLevelsCompleted >= 1,
+      fiveLevels: parsed.fiveLevels === true || totalLevelsCompleted >= 5,
+      tenLevels: parsed.tenLevels === true || totalLevelsCompleted >= 10,
+      perfectRun: parsed.perfectRun === true
+    };
+  }
+
+  function saveAchievements() {
+    try {
+      window.localStorage.setItem(
+        GAME_ACHIEVEMENTS_KEY,
+        JSON.stringify({ ...gameAchievements, totalLevelsCompleted })
+      );
+    } catch (error) {
+      console.error("Unable to save achievements:", error);
+      const status = document.getElementById("achievementProgress");
+      if (status) {
+        status.textContent = "Achievements could not be saved.";
+      }
+      return false;
+    }
+
+    return true;
+  }
+
+  function checkAchievements() {
+    totalLevelsCompleted += 1;
+    const unlocked = [];
+
+    if (!gameAchievements.firstLevel) {
+      gameAchievements.firstLevel = true;
+      unlocked.push(achievementDefinitions[0].title);
+    }
+    if (totalLevelsCompleted >= 5 && !gameAchievements.fiveLevels) {
+      gameAchievements.fiveLevels = true;
+      unlocked.push(achievementDefinitions[1].title);
+    }
+    if (totalLevelsCompleted >= 10 && !gameAchievements.tenLevels) {
+      gameAchievements.tenLevels = true;
+      unlocked.push(achievementDefinitions[2].title);
+    }
+    if (playerLives === 3 && !gameAchievements.perfectRun) {
+      gameAchievements.perfectRun = true;
+      unlocked.push(achievementDefinitions[3].title);
+    }
+
+    const saved = saveAchievements();
+    displayAchievements();
+    if (!saved) {
+      const progress = document.getElementById("achievementProgress");
+      if (progress) {
+        progress.textContent = "Achievements could not be saved.";
+      }
+    }
+
+    if (unlocked.length > 0) {
+      showAchievement(unlocked);
+    }
+  }
+
+  function showAchievement(unlockedTitles) {
+    let notification = document.getElementById("achievementNotification");
+    if (!notification) {
+      notification = document.createElement("div");
+      notification.id = "achievementNotification";
+      notification.setAttribute("role", "status");
+      notification.setAttribute("aria-live", "assertive");
+      notification.style.position = "fixed";
+      notification.style.top = "20px";
+      notification.style.right = "20px";
+      notification.style.zIndex = "15";
+      notification.style.maxWidth = "min(360px, calc(100vw - 40px))";
+      notification.style.padding = "15px";
+      notification.style.background = "#d4af37";
+      notification.style.color = "#222222";
+      notification.style.borderRadius = "10px";
+      notification.style.boxShadow = "0 6px 24px rgba(0, 0, 0, 0.4)";
+
+      const heading = document.createElement("h3");
+      heading.textContent = "Achievement Unlocked!";
+      const list = document.createElement("ul");
+      list.id = "achievementNotificationList";
+      notification.append(heading, list);
+      document.body.appendChild(notification);
+    }
+
+    const list = document.getElementById("achievementNotificationList");
+    if (list) {
+      list.replaceChildren();
+      unlockedTitles.forEach((title) => {
+        const item = document.createElement("li");
+        item.textContent = title;
+        list.appendChild(item);
+      });
+    }
+    notification.style.display = "block";
+
+    if (achievementNotificationTimeout !== null) {
+      window.clearTimeout(achievementNotificationTimeout);
+    }
+    achievementNotificationTimeout = window.setTimeout(() => {
+      notification.style.display = "none";
+      achievementNotificationTimeout = null;
+    }, 5000);
+  }
+
+  function displayAchievements() {
+    let button = document.getElementById("gameAchievementsButton");
+    if (!(button instanceof HTMLButtonElement)) {
+      button = document.createElement("button");
+      button.id = "gameAchievementsButton";
+      button.type = "button";
+      button.textContent = "Achievements";
+      button.setAttribute("aria-controls", "achievementPanel");
+      button.setAttribute("aria-expanded", "false");
+      button.style.position = "fixed";
+      button.style.right = "20px";
+      button.style.bottom = "120px";
+      button.style.zIndex = "10";
+      button.style.padding = "10px 20px";
+      button.style.backgroundColor = "#8b6d1d";
+      button.style.color = "white";
+      button.style.border = "none";
+      button.style.borderRadius = "6px";
+      button.style.cursor = "pointer";
+      button.addEventListener("click", toggleAchievementsPanel);
+      document.body.appendChild(button);
+    }
+
+    let panel = document.getElementById("achievementPanel");
+    if (!panel) {
+      panel = document.createElement("section");
+      panel.id = "achievementPanel";
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-modal", "true");
+      panel.setAttribute("aria-labelledby", "achievementPanelTitle");
+      panel.style.position = "fixed";
+      panel.style.top = "0";
+      panel.style.right = "0";
+      panel.style.bottom = "0";
+      panel.style.left = "0";
+      panel.style.zIndex = "25";
+      panel.style.display = "none";
+      panel.style.alignItems = "center";
+      panel.style.justifyContent = "center";
+      panel.style.padding = "20px";
+      panel.style.background = "rgba(0, 0, 0, 0.72)";
+      panel.style.overflowY = "auto";
+
+      const card = document.createElement("div");
+      card.style.width = "min(440px, 100%)";
+      card.style.maxHeight = "calc(100vh - 40px)";
+      card.style.overflowY = "auto";
+      card.style.padding = "20px";
+      card.style.borderRadius = "10px";
+      card.style.background = "#263238";
+      card.style.color = "#ffffff";
+
+      const title = document.createElement("h2");
+      title.id = "achievementPanelTitle";
+      title.textContent = "Game Achievements";
+      const progress = document.createElement("p");
+      progress.id = "achievementProgress";
+      const list = document.createElement("ul");
+      list.id = "achievementList";
+      const closeButton = document.createElement("button");
+      closeButton.type = "button";
+      closeButton.textContent = "Close";
+      closeButton.addEventListener("click", closeAchievementsPanel);
+      card.append(title, progress, list, closeButton);
+      panel.appendChild(card);
+      document.body.appendChild(panel);
+    }
+
+    const progress = document.getElementById("achievementProgress");
+    if (progress) {
+      const label = totalLevelsCompleted === 1 ? "level" : "levels";
+      progress.textContent = `${totalLevelsCompleted} ${label} completed`;
+    }
+
+    const list = document.getElementById("achievementList");
+    if (!list) {
+      return;
+    }
+    list.replaceChildren();
+    achievementDefinitions.forEach((achievement) => {
+      const item = document.createElement("li");
+      const unlocked = gameAchievements[achievement.key];
+      item.textContent =
+        `${achievement.title}: ${unlocked ? "Unlocked" : "Locked"} — ` +
+        achievement.description;
+      list.appendChild(item);
+    });
+  }
+
+  function toggleAchievementsPanel() {
+    if (gameOver) {
+      return;
+    }
+
+    const panel = document.getElementById("achievementPanel");
+    const button = document.getElementById("gameAchievementsButton");
+    if (!panel || !(button instanceof HTMLButtonElement)) {
+      return;
+    }
+
+    if (achievementsPanelOpen) {
+      closeAchievementsPanel();
+      return;
+    }
+
+    achievementsPanelOpen = true;
+    stopGameTimer();
+    panel.style.display = "flex";
+    button.setAttribute("aria-expanded", "true");
+    panel.querySelector("button")?.focus();
+  }
+
+  function closeAchievementsPanel() {
+    const panel = document.getElementById("achievementPanel");
+    const button = document.getElementById("gameAchievementsButton");
+    if (panel) {
+      panel.style.display = "none";
+    }
+    achievementsPanelOpen = false;
+    if (button instanceof HTMLButtonElement) {
+      button.setAttribute("aria-expanded", "false");
+      button.focus();
+    }
+    startGameTimer();
+  }
+
   function activateBoundaryWheel() {
     wheelActivationCount += 1;
     console.log(`Wheel Activation: ${wheelActivationCount}`);
@@ -1028,6 +1349,7 @@
       gamePaused ||
       settingsPanelOpen ||
       helpPanelOpen ||
+      achievementsPanelOpen ||
       levelCompleted
     ) {
       return;
@@ -1040,6 +1362,7 @@
         gamePaused ||
         settingsPanelOpen ||
         helpPanelOpen ||
+        achievementsPanelOpen ||
         levelCompleted
       ) {
         stopGameTimer();
@@ -1180,6 +1503,11 @@
     }
 
     event.preventDefault();
+    if (achievementsPanelOpen) {
+      closeAchievementsPanel();
+      return;
+    }
+
     if (helpPanelOpen) {
       closeGameHelp();
       return;
@@ -1646,6 +1974,7 @@
     stopGameTimer();
     playLevelCompleteSound();
     saveCompletedLevel();
+    checkAchievements();
     console.log("LEVEL COMPLETED!");
   }
 
@@ -2056,7 +2385,12 @@
   }
 
   function render(time) {
-    if (!gamePaused && !settingsPanelOpen && !helpPanelOpen) {
+    if (
+      !gamePaused &&
+      !settingsPanelOpen &&
+      !helpPanelOpen &&
+      !achievementsPanelOpen
+    ) {
       updateConveyors();
     }
 
@@ -2075,6 +2409,7 @@
     createSettingsPanel();
     createGameHelp();
     createHelpButton();
+    displayAchievements();
     window.addEventListener("resize", resizeCanvas);
     document.addEventListener("keydown", handlePauseShortcut);
     gameTime = getLevelTime();
@@ -2085,6 +2420,7 @@
         gamePaused ||
         settingsPanelOpen ||
         helpPanelOpen ||
+        achievementsPanelOpen ||
         !event.isPrimary ||
         event.button !== 0
       ) {
@@ -2112,7 +2448,13 @@
       }
     });
     canvas.addEventListener("pointermove", (event) => {
-      if (gameOver || gamePaused || settingsPanelOpen || helpPanelOpen) {
+      if (
+        gameOver ||
+        gamePaused ||
+        settingsPanelOpen ||
+        helpPanelOpen ||
+        achievementsPanelOpen
+      ) {
         return;
       }
 
@@ -2157,6 +2499,7 @@
         !gamePaused &&
         !settingsPanelOpen &&
         !helpPanelOpen &&
+        !achievementsPanelOpen &&
         !pointerBlocked
       ) {
         finishBoundaryValidation();
@@ -2175,6 +2518,7 @@
         !gamePaused &&
         !settingsPanelOpen &&
         !helpPanelOpen &&
+        !achievementsPanelOpen &&
         !pointerBlocked
       ) {
         finishBoundaryValidation();
@@ -2190,7 +2534,13 @@
         return;
       }
 
-      if (gameOver || gamePaused || settingsPanelOpen || helpPanelOpen) {
+      if (
+        gameOver ||
+        gamePaused ||
+        settingsPanelOpen ||
+        helpPanelOpen ||
+        achievementsPanelOpen
+      ) {
         return;
       }
 
@@ -2205,6 +2555,7 @@
     window.requestAnimationFrame(render);
   }
 
+  loadAchievements();
   loadGameSettings();
   loadGameProgress();
   initializeGame();

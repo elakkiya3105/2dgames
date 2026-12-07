@@ -65,6 +65,8 @@
     drawTerritoryArea();
     drawBoundaryMessage();
     drawPlayerProgress(context);
+    displayCapturedCount(context);
+    drawTerritoryInfo(context, GAME_WIDTH);
   }
 
   function drawLightShafts(time) {
@@ -435,13 +437,6 @@
     context.font = "18px system-ui, sans-serif";
     context.textAlign = "left";
     context.fillText(`Territory: ${territoryArea} cells`, 40, 80);
-    context.textAlign = "right";
-    context.fillText(
-      `Total captured: ${getTotalCapturedArea().toFixed(2)} square pixels`,
-      GAME_WIDTH - 40,
-      48
-    );
-    context.textAlign = "left";
     if (boundaryValid) {
       context.fillText(
         `Boundary area: ${boundaryArea.toFixed(2)} square pixels`,
@@ -458,6 +453,46 @@
       GRID_Y - 6
     );
     context.restore();
+  }
+
+  function drawTerritoryInfo(ctx, canvasWidth) {
+    if (!ctx) {
+      return;
+    }
+
+    const panelX = canvasWidth - 230;
+    ctx.save();
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+    ctx.fillRect(panelX, 10, 220, 65);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 16px Arial";
+    ctx.textAlign = "left";
+    ctx.fillText("TERRITORY STATUS", panelX + 10, 32);
+
+    ctx.fillStyle = "#00ff99";
+    ctx.font = "14px Arial";
+    ctx.fillText(
+      `Captured Area: ${getTotalCapturedArea().toFixed(2)}`,
+      panelX + 10,
+      58
+    );
+
+    ctx.restore();
+  }
+
+  function displayCapturedCount(ctx) {
+    if (!ctx) {
+      return;
+    }
+
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "14px Arial";
+    ctx.textAlign = "left";
+    ctx.fillText(`Territories: ${capturedTerritories.length}`, 40, 55);
+    ctx.restore();
   }
 
   function drawBoundaryMessage() {
@@ -479,7 +514,6 @@
     ctx.font = "bold 18px Arial";
     ctx.textAlign = "left";
     ctx.fillText(`Score: ${getPlayerScore()}`, 40, 30);
-    ctx.fillText(`Territories: ${capturedCount}`, 40, 55);
     ctx.restore();
   }
 
